@@ -192,10 +192,27 @@ async function phoneStart(){
   if(!ok){$('#pb').innerHTML='<div class="card"><h3>Phone not authorised</h3><p class="mu">Ask your admin for the phone link from the web app (Settings → Phone app).</p></div>';return}
   phoneForm('');
 }
+const phoneTabs=a=>`<div class="bar" style="margin:0 0 10px"><button class="${a==='n'?'p':'s'}" data-act="pnew">New entry</button><button class="${a==='r'?'p':'s'}" data-act="prep">Reports</button></div>`;
 function phoneForm(msg){
   let last='';try{last=localStorage.getItem('ins')||''}catch{}
-  $('#pb').innerHTML=(msg?`<div class="ok">${msg}</div>`:'')+formHtml(last);photoBlob=null;
+  $('#pb').innerHTML=phoneTabs('n')+(msg?`<div class="ok">${msg}</div>`:'')+formHtml(last);photoBlob=null;
 }
+async function phoneRep(){
+  $('#pb').innerHTML=phoneTabs('r')+'<div class="card"><p class="mu">Loading…</p></div>';
+  const a=await sb.from('rejections').select('*').order('date',{ascending:false}).order('created_at',{ascending:false}).limit(2000);
+  if(a.error){$('#pb').innerHTML=phoneTabs('r')+`<div class="card"><p class="mu">${esc(a.error.message)}</p></div>`;return}
+  rows=a.data;F={from:iso(new Date(Date.now()-29*864e5)),to:'',sector:'',q:''};phoneRepView();
+}
+function phoneRepView(){
+  const d=filt(),tot=d.reduce((x,r)=>x+r.qty,0);
+  $('#pb').innerHTML=phoneTabs('r')+`<div class="card"><h3>Reports</h3><p class="mu sm">Entries added from phones.</p>
+  <div class="row"><div><label>From</label><input type="date" id="pf1" value="${F.from}"></div><div><label>To</label><input type="date" id="pf2" value="${F.to}"></div></div>
+  <p class="sm">${d.length} entries · total qty ${tot}</p>
+  <div class="bar"><button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button></div></div>`+
+  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · qty ${r.qty}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
+  (d.length>50?`<p class="mu sm">Showing the latest 50. Excel and PDF include all ${d.length}.</p>`:'');
+}
+document.addEventListener('change',e=>{if(K&&(e.target.id==='pf1'||e.target.id==='pf2')){F.from=$('#pf1').value;F.to=$('#pf2').value;phoneRepView()}});
 
 /* ---------- WEB MODE ---------- */
 async function boot(s){
@@ -457,7 +474,7 @@ async function pdf(){
   if(ph)for(let i=0;i<d.length;i+=8)await Promise.all(d.slice(i,i+8).map(async r=>{if(r.photo_path)imgs[r.id]=await photoData(r.photo_path,320,.6)}));
   const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),tot=d.reduce((a,r)=>a+r.qty,0),hc=pdfHead(doc,297,'Incoming Rejection Report — Overall');
   doc.setFontSize(9);doc.setTextColor(60);
-  doc.text(`Period: ${F.from||'start'} to ${F.to||'today'}${F.sector?'   Sector: '+F.sector:''}   Generated: ${new Date().toLocaleString()}   By: ${me.name||me.email}`,14,42);
+  doc.text(`Period: ${F.from||'start'} to ${F.to||'today'}${F.sector?'   Sector: '+F.sector:''}   Generated: ${new Date().toLocaleString()}   By: ${me?(me.name||me.email):'Phone'}`,14,42);
   doc.text(`Entries: ${d.length}     Total rejected qty: ${tot}${$('#ph').checked&&!ph?'     (photos omitted: more than 200 entries)':''}`,14,47);
   const A=grp(d,'sector').slice(0,6),B=grp(d,'part').slice(0,6),C=grp(d,'inspector').slice(0,6),n=Math.max(A.length,B.length,C.length);
   doc.autoTable({startY:51,head:[['Sector','Qty','Part number','Qty','Inspector','Qty']],body:Array.from({length:n},(_,i)=>[...(A[i]||['','']),...(B[i]||['','']),...(C[i]||['',''])]),styles:{fontSize:8},headStyles:{fillColor:hc},margin:{left:14,right:14}});
@@ -479,7 +496,11 @@ document.addEventListener('click',async e=>{
   const a=t.dataset.act,n=t.dataset.n,now=new Date();
   if(a==='cam')return $('#cam').click();
   if(a==='gal')return $('#gal').click();
-  if(K)return; /* phone mode: nothing else is allowed */
+  if(K){ /* phone mode: only entry and read-only reports */
+    if(a==='pnew')phoneForm('');else if(a==='prep')phoneRep();
+    else if(a==='xl')xl();else if(a==='pdf')pdf();else if(a==='epdf')entryPdf(t.dataset.id);
+    return;
+  }
   if(a==='su')view('su');
   else if(a==='tosi')view('in');
   else if(a==='mypw')$('#pwm').hidden=false;
