@@ -224,7 +224,7 @@ async function saveEdit(f){
   if(upd.qty+upd.hold_qty<1){btn.disabled=false;return toast('Enter a rejection or hold quantity',4000)}
   let np=null;
   if(edBlob){
-    np=`${me.uid}/${crypto.randomUUID()}.jpg`;
+    np=`${K?'phone':me.uid}/${crypto.randomUUID()}.jpg`;
     const u=await sb.storage.from('photos').upload(np,edBlob,{contentType:'image/jpeg'});
     if(u.error){btn.disabled=false;return toast(u.error.message,6000)}
     upd.photo_path=np;
@@ -233,7 +233,7 @@ async function saveEdit(f){
   btn.disabled=false;
   if(x.error||!x.data||!x.data.length){if(np)await sb.storage.from('photos').remove([np]);return toast(x.error?x.error.message:'Could not save. You can only edit your own entries.',6000)}
   if(np&&r.photo_path)await sb.storage.from('photos').remove([r.photo_path]);
-  $('#edm').hidden=true;toast('Entry updated');await load(true);
+  $('#edm').hidden=true;toast('Entry updated');if(K)await phoneRep(true);else await load(true);
 }
 
 /* ---------- multiple entries at a time (web and phone) ---------- */
@@ -323,11 +323,11 @@ function phoneForm(msg){
   let last='';try{last=localStorage.getItem('ins')||''}catch{}
   $('#pb').innerHTML=phoneTabs('n')+(msg?`<div class="ok">${msg}</div>`:'')+formHtml(last);photoBlob=null;
 }
-async function phoneRep(){
+async function phoneRep(keep){
   $('#pb').innerHTML=phoneTabs('r')+'<div class="card"><p class="mu">Loading…</p></div>';
   const a=await sb.from('rejections').select('*').order('date',{ascending:false}).order('created_at',{ascending:false}).limit(2000);
   if(a.error){$('#pb').innerHTML=phoneTabs('r')+`<div class="card"><p class="mu">${esc(a.error.message)}</p></div>`;return}
-  rows=a.data;F={from:iso(new Date(Date.now()-29*864e5)),to:'',sector:'',q:''};phoneRepView();
+  rows=a.data;if(!keep||!F.from)F={from:iso(new Date(Date.now()-29*864e5)),to:'',sector:'',q:''};phoneRepView();
 }
 function phoneRepView(){
   const d=filt(),tot=d.reduce((x,r)=>x+r.qty,0),hd=d.reduce((x,r)=>x+(r.hold_qty||0),0);
@@ -335,7 +335,7 @@ function phoneRepView(){
   <div class="row"><div><label>From</label><input type="date" id="pf1" value="${F.from}"></div><div><label>To</label><input type="date" id="pf2" value="${F.to}"></div></div>
   <p class="sm">${d.length} entries · rejected qty ${tot} · hold qty ${hd}</p>
   <div class="bar"><button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button></div></div>`+
-  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · rejected ${r.qty}${r.hold_qty?` · hold ${r.hold_qty}`:''}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
+  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · rejected ${r.qty}${r.hold_qty?` · hold ${r.hold_qty}`:''}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="ed" data-id="${r.id}">Edit</button><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
   (d.length>50?`<p class="mu sm">Showing the latest 50. Excel and PDF include all ${d.length}.</p>`:'');
 }
 document.addEventListener('change',e=>{if(K&&(e.target.id==='pf1'||e.target.id==='pf2')){F.from=$('#pf1').value;F.to=$('#pf2').value;phoneRepView()}});
@@ -631,6 +631,7 @@ document.addEventListener('click',async e=>{
   if(K){ /* phone mode: only entry and read-only reports */
     if(a==='pnew')phoneForm('');else if(a==='pmulti')phoneMulti('');else if(a==='prep')phoneRep();
     else if(a==='xl')xl();else if(a==='pdf')pdf();else if(a==='epdf')entryPdf(t.dataset.id);
+    else if(a==='ed')openEdit(t.dataset.id);else if(a==='edx')$('#edm').hidden=true;else if(a==='ecam')$('#ecam').click();else if(a==='egal')$('#egal').click();
     return;
   }
   if(a==='su')view('su');
@@ -670,12 +671,12 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='mef'){await saveMulti(f);return}
+  if(f.id==='edf'){await saveEdit(f);return}
   if(f.id==='ef'){
     if(K){const ok=await saveEntry(f,'phone');if(ok){try{localStorage.setItem('ins',f.inspector.value)}catch{}phoneForm('Saved ✓ — rejection recorded.');window.scrollTo(0,0)}return}
     if(await saveEntry(f,me.uid)){toast('Saved');tab='rec';await load(true)}return;
   }
   if(K)return;
-  if(f.id==='edf'){await saveEdit(f);return}
   if(f.id==='af')signIn();
   else if(f.id==='suf')setup(f);
   else if(f.id==='pwf')myPass(f);
