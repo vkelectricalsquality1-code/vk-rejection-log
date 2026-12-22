@@ -79,7 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;b
 <div id="phone" hidden><header><div class="lg"><img id="plg" alt="" hidden><h1 id="pco">Incoming Rejection Log</h1></div></header><div class="pa" id="pb"></div></div>
 <div id="app" hidden>
  <header><div class="lg"><img id="lg" alt="" hidden><h1 id="co">Incoming Rejection Log</h1></div><div><span id="who" class="sm"></span> <button class="g" data-act="mypw">My password</button> <button class="g" data-act="out">Sign out</button></div></header>
- <nav><button data-tab="dash">Dashboard</button><button data-tab="rec">Records</button><button data-tab="new">New entry</button><button data-tab="act" class="ad">Activity</button><button data-tab="team" class="ad">Team</button><button data-tab="set" class="ad">Settings</button></nav>
+ <nav><button data-tab="dash">Dashboard</button><button data-tab="rec">Records</button><button data-tab="new">New entry</button><button data-tab="multi">Multiple entry</button><button data-tab="act" class="ad">Activity</button><button data-tab="team" class="ad">Team</button><button data-tab="set" class="ad">Settings</button></nav>
  <main>
   <div id="fb" class="card" hidden>
    <div class="row">
@@ -185,6 +185,77 @@ async function saveEntry(f,folder){
   return true;
 }
 
+/* ---------- multiple entries at a time (web and phone) ---------- */
+const MAXR=20;
+function mrowHtml(n,sec){
+  return `<div class="card mr" style="background:#fafcfc"><div class="bar" style="margin:0;justify-content:space-between;align-items:center"><b class="mn">Entry ${n}</b><button type="button" class="x" data-act="mdel">Remove</button></div>
+  <div class="row"><div><label>Sector</label><select name="sector" required>${opts(sectors,sec)}</select></div>
+  <div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="1" step="1" inputmode="numeric" required></div></div>
+  <label>Part number (type or pick)</label><input name="part" list="pl2" required autocomplete="off" autocapitalize="characters" placeholder="Start typing part number…">
+  <div class="pd" hidden></div>
+  <label>Problem description</label><textarea name="problem" required maxlength="1000" style="min-height:70px"></textarea>
+  <label>Photo evidence (required)</label>
+  <div class="bar" style="margin:0"><button type="button" class="s" data-act="mcam">Take photo</button><button type="button" class="s" data-act="mgal">Choose from gallery</button></div>
+  <input type="file" class="mc" accept="image/*" capture="environment" hidden><input type="file" class="mg" accept="image/*" hidden>
+  <img class="mpv" alt="" hidden style="max-width:100%;max-height:160px;border-radius:8px;margin-top:8px"><p class="me sm" style="color:var(--rd)" hidden></p></div>`;
+}
+function multiHtml(defIns){
+  return `<form id="mef"><div class="card"><h3>Multiple rejection entries</h3><p class="mu sm">One inspection, several parts. Each part is saved as its own entry with its own photo.</p>
+  <div class="row"><div><label>Date of rejection</label><input name="date" type="date" required value="${iso(new Date())}"></div>
+  <div><label>Inspected by</label><select name="inspector" required>${opts(inspectors,defIns)}</select></div></div></div>
+  <datalist id="pl2">${parts.map(p=>`<option value="${esc(p.part_no)}">${esc(p.description)}</option>`).join('')}</datalist>
+  <div id="mrows">${mrowHtml(1,'')}${mrowHtml(2,'')}</div>
+  <div class="bar"><button type="button" class="s" data-act="madd">+ Add another part</button><button class="p" type="submit">Save all entries</button></div></form>`;
+}
+function mNum(){document.querySelectorAll('#mrows .mn').forEach((b,i)=>b.textContent='Entry '+(i+1))}
+function mAdd(){
+  const w=$('#mrows'),n=w.querySelectorAll('.mr').length;if(n>=MAXR)return toast('Maximum '+MAXR+' entries at a time');
+  const last=w.querySelector('.mr:last-child select[name=sector]');
+  w.insertAdjacentHTML('beforeend',mrowHtml(n+1,last?last.value:''));w.lastElementChild.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function partRow(inp,r){
+  const v=inp.value.trim().toUpperCase(),d=r.querySelector('.pd');
+  if(!v){d.hidden=true;return}
+  d.hidden=false;
+  if(pmap[v]!==undefined){d.className='pd';d.innerHTML='<b>Description:</b> '+esc(pmap[v])}
+  else{d.className='pd bad';d.textContent='Part number not in the part list'}
+}
+async function pickRow(i){
+  const r=i.closest('.mr'),file=i.files[0];if(!r||!file)return;
+  try{r._b=await shrink(file,1280,.75);const p=r.querySelector('.mpv');p.src=URL.createObjectURL(r._b);p.hidden=false;r.querySelector('.me').hidden=true}catch{toast('Could not read that photo')}
+}
+async function saveOne(r,f,folder){
+  const path=`${folder}/${crypto.randomUUID()}.jpg`,real=r._real,q=n=>r.querySelector('[name='+n+']').value;
+  let x=await sb.storage.from('photos').upload(path,r._b,{contentType:'image/jpeg'});
+  if(x.error)return x.error.message;
+  x=await sb.from('rejections').insert({date:f.date.value,sector:q('sector'),part:real.part_no,descr:real.description.slice(0,200),qty:+q('qty'),problem:q('problem').trim(),inspector:f.inspector.value,photo_path:path});
+  if(x.error){await sb.storage.from('photos').remove([path]);return x.error.message}
+  return '';
+}
+async function saveMulti(f){
+  const list=[...document.querySelectorAll('#mrows .mr')],btn=f.querySelector('button.p');let first=null;
+  list.forEach(r=>{
+    const pn=r.querySelector('[name=part]').value.trim().toUpperCase(),m=r.querySelector('.me');
+    r._real=parts.find(p=>p.part_no.toUpperCase()===pn);m.hidden=true;
+    const err=!r._real?'Pick a part number from the list.':!r._b?'Photo evidence is required.':'';
+    if(err){m.textContent=err;m.hidden=false;first=first||r}
+  });
+  if(first){first.scrollIntoView({behavior:'smooth',block:'center'});return toast('Fix the entries marked in red',4000)}
+  btn.disabled=true;const folder=K?'phone':me.uid;let ok=0,bad=0,i=0;
+  for(const r of list){
+    toast(`Saving ${++i} of ${list.length}…`,9e9);
+    const e=await saveOne(r,f,folder),m=r.querySelector('.me');
+    if(e){bad++;m.textContent='Not saved: '+e;m.hidden=false}else{ok++;r.remove()}
+  }
+  btn.disabled=false;mNum();
+  if(K&&ok){try{localStorage.setItem('ins',f.inspector.value)}catch{}}
+  if(!bad){
+    if(K){phoneMulti(`Saved ${ok} entries ✓`);window.scrollTo(0,0)}else{toast(`${ok} entries saved`);tab='rec';await load(true)}
+    return;
+  }
+  toast(`${ok} saved, ${bad} not saved. Fix the red entries and press Save again.`,8000);
+}
+
 /* ---------- PHONE MODE: entry only, no sign-in, no admin ---------- */
 async function phoneStart(){
   $('#phone').hidden=false;
@@ -192,7 +263,11 @@ async function phoneStart(){
   if(!ok){$('#pb').innerHTML='<div class="card"><h3>Phone not authorised</h3><p class="mu">Ask your admin for the phone link from the web app (Settings → Phone app).</p></div>';return}
   phoneForm('');
 }
-const phoneTabs=a=>`<div class="bar" style="margin:0 0 10px"><button class="${a==='n'?'p':'s'}" data-act="pnew">New entry</button><button class="${a==='r'?'p':'s'}" data-act="prep">Reports</button></div>`;
+const phoneTabs=a=>`<div class="bar" style="margin:0 0 10px"><button class="${a==='n'?'p':'s'}" data-act="pnew">New entry</button><button class="${a==='m'?'p':'s'}" data-act="pmulti">Multiple entry</button><button class="${a==='r'?'p':'s'}" data-act="prep">Reports</button></div>`;
+function phoneMulti(msg){
+  let last='';try{last=localStorage.getItem('ins')||''}catch{}
+  $('#pb').innerHTML=phoneTabs('m')+(msg?`<div class="ok">${msg}</div>`:'')+multiHtml(last);
+}
 function phoneForm(msg){
   let last='';try{last=localStorage.getItem('ins')||''}catch{}
   $('#pb').innerHTML=phoneTabs('n')+(msg?`<div class="ok">${msg}</div>`:'')+formHtml(last);photoBlob=null;
@@ -298,7 +373,7 @@ async function load(force){
   const m=await sb.from('members').select('*').order('created_at');members=m.data||[];
   if(me.role==='admin'){const x=await sb.from('activity').select('*').order('at',{ascending:false}).limit(100);acts=x.data||[]}
   const cur=F.sector;$('#f3').innerHTML='<option value="">All sectors</option>'+[...new Set([...sectors,...rows.map(r=>r.sector)])].sort().map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
-  if(force||(tab!=='new'&&tab!=='team'&&tab!=='set'))show();
+  if(force||(tab!=='new'&&tab!=='multi'&&tab!=='team'&&tab!=='set'))show();
 }
 const filt=()=>rows.filter(r=>(!F.from||r.date>=F.from)&&(!F.to||r.date<=F.to)&&(!F.sector||r.sector===F.sector)&&(!F.q||[r.part,r.descr,r.problem,r.inspector,r.sector].join(' ').toLowerCase().includes(F.q.toLowerCase())));
 const grp=(a,k)=>{const m={};a.forEach(r=>m[r[k]]=(m[r[k]]||0)+r.qty);return Object.entries(m).sort((x,y)=>y[1]-x[1])};
@@ -319,11 +394,12 @@ function show(){
   document.querySelectorAll('nav .ad').forEach(b=>b.hidden=me.role!=='admin');
   $('#fb').hidden=!(tab==='dash'||tab==='rec');
   const d=filt();
-  $('#v').innerHTML=tab==='dash'?dash(d):tab==='rec'?recs(d):tab==='new'?formHtml(me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||''):tab==='act'?activity():tab==='team'?team():settings();
+  $('#v').innerHTML=tab==='dash'?dash(d):tab==='rec'?recs(d):tab==='new'?formHtml(webIns()):tab==='multi'?multiHtml(webIns()):tab==='act'?activity():tab==='team'?team():settings();
   if(tab==='new')photoBlob=null;
   if(tab==='rec')thumbs(d.slice(0,lim));
   if(tab==='set')partRows($('#psq')?$('#psq').value:'');
 }
+const webIns=()=>me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||'';
 function dash(d){
   const tot=d.reduce((a,r)=>a+r.qty,0),S=grp(d,'sector'),P=grp(d,'part'),by={};
   d.forEach(r=>by[r.date]=(by[r.date]||0)+r.qty);
@@ -496,8 +572,12 @@ document.addEventListener('click',async e=>{
   const a=t.dataset.act,n=t.dataset.n,now=new Date();
   if(a==='cam')return $('#cam').click();
   if(a==='gal')return $('#gal').click();
+  if(a==='mcam')return t.closest('.mr').querySelector('.mc').click();
+  if(a==='mgal')return t.closest('.mr').querySelector('.mg').click();
+  if(a==='madd')return mAdd();
+  if(a==='mdel'){if($('#mrows').children.length<2)return toast('Keep at least one entry');t.closest('.mr').remove();return mNum()}
   if(K){ /* phone mode: only entry and read-only reports */
-    if(a==='pnew')phoneForm('');else if(a==='prep')phoneRep();
+    if(a==='pnew')phoneForm('');else if(a==='pmulti')phoneMulti('');else if(a==='prep')phoneRep();
     else if(a==='xl')xl();else if(a==='pdf')pdf();else if(a==='epdf')entryPdf(t.dataset.id);
     return;
   }
@@ -533,6 +613,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
+  if(f.id==='mef'){await saveMulti(f);return}
   if(f.id==='ef'){
     if(K){const ok=await saveEntry(f,'phone');if(ok){try{localStorage.setItem('ins',f.inspector.value)}catch{}phoneForm('Saved ✓ — rejection recorded.');window.scrollTo(0,0)}return}
     if(await saveEntry(f,me.uid)){toast('Saved');tab='rec';await load(true)}return;
@@ -550,12 +631,13 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('change',async e=>{
   const i=e.target;
   if(i.id==='cam'||i.id==='gal')pick(i.files[0]);
+  else if(i.classList.contains('mc')||i.classList.contains('mg'))pickRow(i);
   else if(!K&&i.id==='lgf'&&i.files[0]){try{dbDo(setKV('logo',await logoFile(i.files[0])),'Logo saved')}catch{toast('Could not read that image')}}
   else if(!K&&i.id==='pxf'&&i.files[0]){importParts(i.files[0]);i.value=''}
 });
 document.addEventListener('input',e=>{
   const i=e.target;
-  if(i.name==='part')partCheck(i);
+  if(i.name==='part'){const r=i.closest('.mr');r?partRow(i,r):partCheck(i)}
   else if(i.id==='psq')partRows(i.value);
 });
 let db;['f1','f2','f3','f4'].forEach(id=>$('#'+id).addEventListener('input',()=>{
