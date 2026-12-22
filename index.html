@@ -58,6 +58,31 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;b
  main{padding-bottom:96px}#tt{bottom:84px}
  input,select,textarea{font-size:16px}
 }
+
+.kp{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));margin-bottom:14px}
+.tl{position:relative;overflow:hidden;border-radius:16px;padding:15px 16px 14px;color:#fff;min-height:122px;display:flex;flex-direction:column;gap:3px;box-shadow:0 8px 20px -10px var(--g)}
+.tl span{font-size:13px;font-weight:600}.tl b{font-size:31px;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;position:relative}
+.tl small{font-size:12px;font-weight:500;position:relative}.tl .sp{position:absolute;right:12px;top:38px;width:42%;height:38px}
+.t1{background:linear-gradient(135deg,#e0405e,#a2234a);--g:#a2234a}.t2{background:linear-gradient(135deg,#dd6414,#b13a08);--g:#b13a08}.t3{background:linear-gradient(135deg,#2f74e6,#3a46c0);--g:#3a46c0}
+.t4{background:linear-gradient(135deg,#7352e8,#4a2db0);--g:#4a2db0}.t5{background:linear-gradient(135deg,#0a9d83,#06705f);--g:#06705f}
+.dg{display:grid;gap:14px;grid-template-columns:repeat(12,minmax(0,1fr))}.dg .card{margin:0}
+.s4{grid-column:span 4}.s5{grid-column:span 5}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+@media(max-width:900px){.s4,.s5,.s7,.s8{grid-column:span 12}}
+.ch{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}.ch h3{margin:0}
+.lgd{display:flex;gap:14px;font-size:12px;color:var(--mu)}.lgd i,.lg i{display:inline-block;width:10px;height:10px;border-radius:3px}.lgd i{margin-right:6px}
+.cs{width:100%;height:auto;display:block;margin-top:6px}.gl{stroke:#e6ebed;stroke-width:1}.ax{font-size:10px;fill:#5d6d73}.hit{fill:transparent}.hit:hover{fill:#0e6b6e14}
+.rg{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:8px}.rs{width:168px;height:168px;flex:none}.seg{transition:opacity .15s}.seg:hover{opacity:.8}
+.c1,.c2{pointer-events:none}.c1{font-size:26px;font-weight:700;fill:var(--tx);font-variant-numeric:tabular-nums}.c2{font-size:11px;fill:var(--mu)}
+.lg{list-style:none;margin:0;padding:0;flex:1;min-width:150px}.lg li{display:grid;grid-template-columns:12px 1fr auto 38px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #eef2f3;font-size:13px}
+.lg li:last-child{border-bottom:0}.lg li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg li small{color:var(--mu);text-align:right}.lg b{font-variant-numeric:tabular-nums}
+.hb{display:grid;grid-template-columns:minmax(84px,30%) 1fr auto;gap:10px;align-items:center;margin:11px 0}.hl{min-width:0}.hl b{display:block;font-size:13px}.hl span{display:block;font-size:11px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr2{background:#eef2f3;border-radius:8px;height:16px}.ht{height:100%;display:flex;gap:2px;border-radius:8px;overflow:hidden;min-width:6px}.ht i{display:block;height:100%}.ht i:hover{filter:brightness(1.1)}
+.hv{font-weight:700;font-size:13px;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}.hv small{color:#c2520f;font-weight:600}
+.le{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f3;flex-wrap:wrap}.le:last-child{border-bottom:0}.le .ld{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--c) 16%,#fff);color:var(--tx)}.chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.qb{display:inline-flex;gap:4px}.qb em{font-style:normal;color:#fff;font-weight:700;font-size:12px;padding:2px 9px;border-radius:99px;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.ax{font-size:17px}.rs{width:150px;height:150px}}
+#ct{position:fixed;z-index:30;background:#16262b;color:#fff;padding:8px 11px;border-radius:9px;font-size:12px;line-height:1.55;white-space:pre-line;pointer-events:none;box-shadow:0 8px 24px #0004;max-width:240px}
 </style></head>
 <body>
 <div id="auth" class="card" style="max-width:400px;margin:40px auto" hidden>
@@ -451,15 +476,76 @@ function show(){
   if(tab==='set')partRows($('#psq')?$('#psq').value:'');
 }
 const webIns=()=>me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||'';
+/* ---------- chart tooltip ---------- */
+const ct=document.createElement('div');ct.id='ct';ct.hidden=true;document.body.append(ct);
+function showTip(e){const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){ct.hidden=true;return}ct.textContent=t.getAttribute('data-tip');ct.hidden=false;ct.style.left=Math.max(8,Math.min(e.clientX+14,innerWidth-ct.offsetWidth-8))+'px';ct.style.top=Math.min(e.clientY+16,innerHeight-ct.offsetHeight-8)+'px'}
+document.addEventListener('mousemove',showTip);document.addEventListener('click',showTip);document.addEventListener('scroll',()=>ct.hidden=true,true);
+
+/* ---------- dashboard (charts) ---------- */
+const SEC_PAL=['#00b894','#6a4ce2','#ee7fac','#f2a600','#008a17','#ec4647','#257de0','#f47230'],OTHER='#9aa7ad',C_REJ='#257de0',C_HOLD='#f47230';
+const ecol=(list,n)=>{const i=list.indexOf(n);return i>=0&&i<8?SEC_PAL[i]:OTHER};
+const num=n=>(+n||0).toLocaleString('en-IN');
+const dlab=k=>new Date(k+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const dlabL=k=>new Date(k+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const dayList=(end,n)=>{const a=[],e=new Date(end+'T00:00:00');for(let i=n-1;i>=0;i--)a.push(iso(new Date(e.getTime()-i*864e5)));return a};
+const daily=d=>{const m={};d.forEach(r=>{const e=m[r.date]||(m[r.date]={r:0,h:0,n:0});e.r+=r.qty;e.h+=r.hold_qty||0;e.n++});return m};
+const nice=v=>{const p=Math.pow(10,Math.floor(Math.log10(v||1))),f=v/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p};
+const grpT=(a,k)=>{const m={};a.forEach(r=>m[r[k]]=(m[r[k]]||0)+r.qty+(r.hold_qty||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])};
+const topRound=(x,y,w,h,r)=>{r=Math.min(r,h,w/2);return r<=0?`M${x},${y}h${w}v${h}h${-w}z`:`M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`};
+function spark(v){
+  const w=120,h=34,m=Math.max(1,...v),st=w/(v.length-1||1),l=v.map((x,i)=>(i*st).toFixed(1)+','+(h-3-(x/m)*(h-7)).toFixed(1)).join(' ');
+  return `<svg class="sp" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${l} ${w},${h}" fill="#fff" opacity=".2"/><polyline points="${l}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function tile(cls,label,val,sub,series){
+  let s=sub;
+  if(series){const a=series.slice(7).reduce((x,y)=>x+y,0),b=series.slice(0,7).reduce((x,y)=>x+y,0);
+    s=b?`${a>=b?'▲':'▼'} ${Math.abs(Math.round((a-b)/b*100))}% vs previous 7 days`:(a?'New in the last 7 days':'Nothing in the last 7 days')}
+  return `<div class="tl ${cls}"><span>${label}</span><b>${esc(val)}</b><small>${esc(s)}</small>${series?spark(series):''}</div>`;
+}
+function ring(items,list,pie){
+  items=items.filter(x=>x[1]>0);const tot=items.reduce((a,x)=>a+x[1],0);
+  if(!tot)return '<p class="mu">No data in this period</p>';
+  let sh=items.slice(0,8);if(items.length>8){sh=items.slice(0,7);sh.push(['Other',items.slice(7).reduce((a,x)=>a+x[1],0)])}
+  const S=180,c=S/2,w=pie?S/2:30,r=pie?S/4:(S-30)/2-4,C=2*Math.PI*r;let acc=0,lg='';
+  const segs=sh.map(([k,v])=>{
+    const L=v/tot*C,len=Math.max(L-(sh.length>1?2.5:0),.5),col=k==='Other'?OTHER:ecol(list,k),pc=Math.round(v/tot*100);
+    const el=`<circle class="seg" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 ${c} ${c})" data-tip="${esc(k)}&#10;${num(v)} pcs · ${pc}%"/>`;
+    acc+=L;lg+=`<li><i style="background:${col}"></i><span>${esc(k)}</span><b>${num(v)}</b><small>${pc}%</small></li>`;return el}).join('');
+  const mid=pie?'':`<text x="${c}" y="${c+2}" text-anchor="middle" class="c1">${num(tot)}</text><text x="${c}" y="${c+19}" text-anchor="middle" class="c2">pieces</text>`;
+  return `<div class="rg"><svg viewBox="0 0 ${S} ${S}" class="rs" role="img" aria-label="Share chart, total ${tot} pieces">${segs}${mid}</svg><ul class="lg">${lg}</ul></div>`;
+}
+function colChart(days,map){
+  const W=680,H=270,L=46,R=8,T=12,B=28,n=days.length,vals=days.map(k=>map[k]||{r:0,h:0,n:0}),mx=Math.max(1,...vals.map(x=>x.r+x.h)),step=nice(mx/4),top=step*Math.ceil(mx/step),bw=(W-L-R)/n,w=Math.max(3,Math.min(26,bw*.6)),y=v=>T+(H-T-B)*(1-v/top),ev=Math.ceil(n/8);
+  let g='',b='';
+  for(let v=0;v<=top+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L-6}" y="${y(v)+3}" text-anchor="end" class="ax">${num(v)}</text>`;
+  vals.forEach((x,i)=>{
+    const x0=L+bw*i+bw/2-w/2,yb=y(0),yr=y(x.r);
+    if(x.r>0)b+=`<path d="${topRound(x0,yr,w,yb-yr,x.h>0?0:4)}" fill="${C_REJ}"/>`;
+    if(x.h>0){const yh=y(x.r+x.h),ye=yr-(x.r>0?2:0);b+=`<path d="${topRound(x0,yh,w,Math.max(ye-yh,1),4)}" fill="${C_HOLD}"/>`}
+    b+=`<rect class="hit" x="${L+bw*i}" y="${T}" width="${bw}" height="${H-T-B}" data-tip="${esc(dlabL(days[i]))}&#10;Rejected ${num(x.r)}&#10;Hold ${num(x.h)}&#10;Entries ${x.n}"/>`;
+    if(i%ev===0)g+=`<text x="${L+bw*i+bw/2}" y="${H-8}" text-anchor="middle" class="ax">${dlab(days[i])}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="cs" role="img" aria-label="Daily rejected and hold quantity, last ${n} days">${g}${b}</svg>`;
+}
 function dash(d){
-  const tot=d.reduce((a,r)=>a+r.qty,0),hold=d.reduce((a,r)=>a+(r.hold_qty||0),0),S=grp(d,'sector'),P=grp(d,'part'),by={};
-  d.forEach(r=>by[r.date]=(by[r.date]||0)+r.qty);
-  const days=Object.entries(by).sort().slice(-45),m=Math.max(1,...days.map(x=>x[1]));
-  return `<div class="grid">${kpi(tot,'Total rejected qty')}${kpi(hold,'Total hold qty')}${kpi(d.length,'Entries')}${kpi(P.length,'Part numbers affected')}${kpi(S[0]?S[0][0]:'–','Top sector')}</div>
-  <div class="card"><h3>Rejected qty by day</h3>${days.length?`<div class="tr">${days.map(([k,v])=>`<i title="${k}: ${v} pcs" style="height:${v/m*100}%"></i>`).join('')}</div><div class="mu sm">${days[0][0]} → ${days[days.length-1][0]}</div>`:'<p class="mu">No data</p>'}</div>
-  <div class="two"><div class="card"><h3>By sector</h3>${bars(S)}</div><div class="card"><h3>Top part numbers</h3>${bars(P)}</div>
-  <div class="card"><h3>By inspector</h3>${bars(grp(d,'inspector'))}</div>
-  <div class="card"><h3>Latest entries</h3>${d.slice(0,6).map(r=>`<div class="br" style="grid-template-columns:80px 1fr 70px"><span>${r.date}</span><span>${esc(r.part)} · ${esc(r.sector)}</span><b>${r.qty}${r.hold_qty?` +${r.hold_qty}H`:''}</b></div>`).join('')||'<p class="mu">No data</p>'}</div></div>`;
+  if(!d.length)return `<div class="card"><h3>No entries in this period</h3><p class="mu">Change the dates or filters above, or add a new entry.</p></div>`;
+  const today=iso(new Date()),endD=F.to&&F.to<today?F.to:today,mp=daily(d),minD=d.reduce((m,r)=>r.date<m?r.date:m,d[0].date);
+  const span=Math.max(7,Math.min(30,Math.round((new Date(endD)-new Date(minD))/864e5)+1)),days=dayList(endD,span),s14=dayList(endD,14);
+  const ser=f=>s14.map(k=>(mp[k]||{r:0,h:0,n:0})[f]);
+  const tot=d.reduce((a,r)=>a+r.qty,0),hold=d.reduce((a,r)=>a+(r.hold_qty||0),0),ST=grpT(d,'sector'),np=new Set(d.map(r=>r.part)).size;
+  const pm={};d.forEach(r=>{const e=pm[r.part]||(pm[r.part]={k:r.part,r:0,h:0,t:r.descr||''});e.r+=r.qty;e.h+=r.hold_qty||0});
+  const tp=Object.values(pm).sort((a,b)=>(b.r+b.h)-(a.r+a.h)).slice(0,8),tm=Math.max(1,tp[0]?tp[0].r+tp[0].h:1);
+  const hb=tp.map(p=>`<div class="hb"><div class="hl"><b>${esc(p.k)}</b><span title="${esc(p.t)}">${esc(p.t)}</span></div><div class="tr2"><div class="ht" style="width:${(p.r+p.h)/tm*100}%">${p.r?`<i style="flex:${p.r};background:${C_REJ}" data-tip="${esc(p.k)}&#10;Rejected ${num(p.r)}"></i>`:''}${p.h?`<i style="flex:${p.h};background:${C_HOLD}" data-tip="${esc(p.k)}&#10;Hold ${num(p.h)}"></i>`:''}</div></div><div class="hv">${num(p.r)}${p.h?`<small> +${num(p.h)}</small>`:''}</div></div>`).join('');
+  const last=d.slice(0,6).map(r=>{const c=ecol(sectors,r.sector);return `<div class="le"><span class="chip" style="--c:${c}"><i></i>${esc(r.sector)}</span><b>${esc(r.part)}</b><span class="mu ld">${esc(r.descr||'')}</span><span class="mu sm">${esc(r.date)}</span><span class="qb"><em style="background:${C_REJ}">${num(r.qty)}</em>${r.hold_qty?`<em style="background:${C_HOLD}">${num(r.hold_qty)}</em>`:''}</span></div>`}).join('');
+  return `<div class="kp">
+  ${tile('t1','Rejected qty',num(tot),'',ser('r'))}${tile('t2','Hold qty',num(hold),'',ser('h'))}${tile('t3','Entries',num(d.length),'',ser('n'))}
+  ${tile('t4','Part numbers affected',num(np),'Different parts in this period')}${tile('t5','Top sector',ST[0]?ST[0][0]:'–',ST[0]?num(ST[0][1])+' pieces':'')}</div>
+  <div class="dg">
+  <div class="card s8"><div class="ch"><h3>Daily rejected and hold qty</h3><div class="lgd"><span><i style="background:${C_REJ}"></i>Rejected</span><span><i style="background:${C_HOLD}"></i>Hold</span></div></div>${colChart(days,mp)}<p class="mu sm">Last ${span} days, ending ${esc(dlab(endD))}</p></div>
+  <div class="card s4"><h3>By sector</h3><p class="mu sm">Rejected + hold pieces</p>${ring(ST,sectors,false)}</div>
+  <div class="card s7"><div class="ch"><h3>Top part numbers</h3><div class="lgd"><span><i style="background:${C_REJ}"></i>Rejected</span><span><i style="background:${C_HOLD}"></i>Hold</span></div></div>${hb}</div>
+  <div class="card s5"><h3>By inspector</h3><p class="mu sm">Rejected + hold pieces</p>${ring(grpT(d,'inspector'),inspectors,true)}</div>
+  <div class="card s12"><h3>Latest entries</h3>${last}</div></div>`;
 }
 function recs(d){
   const v=d.slice(0,lim);
