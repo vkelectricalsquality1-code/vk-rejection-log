@@ -104,6 +104,18 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;b
  <label>Confirm new password</label><input name="n2" type="password" required minlength="8" autocomplete="new-password">
  <p id="pwa" class="sm" style="color:var(--rd)"></p>
  <div class="bar"><button class="p" type="submit">Save password</button><button class="l" type="button" data-act="pwx">Cancel</button></div></form></div>
+<div id="edm" class="mo" hidden><form id="edf" class="card" style="width:min(94vw,520px);margin:0;max-height:92vh;overflow:auto"><h3>Edit entry</h3>
+ <div class="row"><div><label>Date of rejection</label><input name="date" type="date" required></div><div><label>Sector</label><select name="sector" required></select></div></div>
+ <label>Part number (type or pick)</label><input name="part" list="pl3" required autocomplete="off" autocapitalize="characters"><datalist id="pl3"></datalist>
+ <div class="pd" hidden></div>
+ <div class="row"><div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="0" step="1" inputmode="numeric" required></div><div><label>Hold qty (pcs)</label><input name="hold" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div></div>
+ <label>Inspected by</label><select name="inspector" required></select>
+ <label>Problem description</label><textarea name="problem" required maxlength="1000"></textarea>
+ <label>Photo evidence</label>
+ <img id="edpv" alt="" hidden style="max-width:100%;max-height:170px;border-radius:8px;margin:2px 0 6px;display:block">
+ <div class="bar" style="margin:0"><button type="button" class="s" data-act="ecam">Retake photo</button><button type="button" class="s" data-act="egal">Choose another photo</button></div>
+ <input type="file" id="ecam" accept="image/*" capture="environment" hidden><input type="file" id="egal" accept="image/*" hidden>
+ <div class="bar"><button class="p" type="submit">Save changes</button><button class="l" type="button" data-act="edx">Cancel</button></div></form></div>
 <div id="tt" hidden></div>
 <script>
 const URL0='https://gnpbszqchosxmwptauuc.supabase.co',KEY0='sb_publishable_EVS9qL_Eu8pnTJEcGcJlvg_2j6qENAN';
@@ -147,8 +159,8 @@ function formHtml(defIns){
   <label>Part number (type or pick)</label><input name="part" list="pl" required autocomplete="off" autocapitalize="characters" placeholder="Start typing part number…">
   <datalist id="pl">${parts.map(p=>`<option value="${esc(p.part_no)}">${esc(p.description)}</option>`).join('')}</datalist>
   <div id="pd" class="pd" hidden></div>
-  <div class="row"><div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="1" step="1" inputmode="numeric" required></div>
-  <div><label>Inspected by</label><select name="inspector" required>${opts(inspectors,defIns)}</select></div></div>
+  <div class="row"><div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="0" step="1" inputmode="numeric" required></div><div><label>Hold qty (pcs)</label><input name="hold" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div></div>
+  <label>Inspected by</label><select name="inspector" required>${opts(inspectors,defIns)}</select>
   <label>Problem description</label><textarea name="problem" required maxlength="1000"></textarea>
   <label>Photo evidence (required)</label>
   <div class="bar" style="margin:0"><button type="button" class="s" data-act="cam">Take photo</button><button type="button" class="s" data-act="gal">Choose from gallery</button></div>
@@ -173,6 +185,8 @@ async function pick(file){
   try{photoBlob=await shrink(file,1280,.75);const p=$('#pv');p.src=URL.createObjectURL(photoBlob);p.hidden=false}catch{toast('Could not read that photo')}
 }
 async function saveEntry(f,folder){
+  const qn=+f.qty.value,hn=+(f.hold.value||0);
+  if(qn+hn<1)return toast('Enter a rejection or hold quantity');
   if(!photoBlob)return toast('Photo evidence is required');
   const pn=f.part.value.trim().toUpperCase(),real=parts.find(p=>p.part_no.toUpperCase()===pn);
   if(!real)return toast('Pick a part number from the list',4000);
@@ -180,17 +194,54 @@ async function saveEntry(f,folder){
   const path=`${folder}/${crypto.randomUUID()}.jpg`,fail=m=>{btn.disabled=false;toast(m,6000);return false};
   let r=await sb.storage.from('photos').upload(path,photoBlob,{contentType:'image/jpeg'});
   if(r.error)return fail(r.error.message);
-  r=await sb.from('rejections').insert({date:f.date.value,sector:f.sector.value,part:real.part_no,descr:real.description.slice(0,200),qty:+f.qty.value,problem:f.problem.value.trim(),inspector:f.inspector.value,photo_path:path});
+  r=await sb.from('rejections').insert({date:f.date.value,sector:f.sector.value,part:real.part_no,descr:real.description.slice(0,200),qty:qn,hold_qty:hn,problem:f.problem.value.trim(),inspector:f.inspector.value,photo_path:path});
   if(r.error){await sb.storage.from('photos').remove([path]);return fail(r.error.message)}
   return true;
+}
+
+/* ---------- edit an entry (web only) ---------- */
+let edId=null,edBlob=null;
+async function openEdit(id){
+  const r=rows.find(x=>x.id===id);if(!r)return;edId=id;edBlob=null;
+  const f=$('#edf'),o=(a,v)=>[...new Set([...a,v])].map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+  $('#pl3').innerHTML=parts.map(p=>`<option value="${esc(p.part_no)}">${esc(p.description)}</option>`).join('');
+  f.date.value=r.date;f.sector.innerHTML=o(sectors,r.sector);f.inspector.innerHTML=o(inspectors,r.inspector);
+  f.part.value=r.part;f.qty.value=r.qty;f.hold.value=r.hold_qty||0;f.problem.value=r.problem;partRow(f.part,f);
+  const pv=$('#edpv');pv.hidden=true;
+  if(r.photo_path){await sign([r.photo_path]);if(urls[r.photo_path]){pv.src=urls[r.photo_path];pv.hidden=false}}
+  $('#edm').hidden=false;
+}
+async function pickEdit(file){
+  if(!file)return;
+  try{edBlob=await shrink(file,1280,.75);const p=$('#edpv');p.src=URL.createObjectURL(edBlob);p.hidden=false}catch{toast('Could not read that photo')}
+}
+async function saveEdit(f){
+  const r=rows.find(x=>x.id===edId);if(!r)return;
+  const pn=f.part.value.trim().toUpperCase(),real=parts.find(p=>p.part_no.toUpperCase()===pn)||(pn===r.part.toUpperCase()?{part_no:r.part,description:r.descr}:null);
+  if(!real)return toast('Pick a part number from the list',4000);
+  const btn=f.querySelector('.p');btn.disabled=true;
+  const upd={date:f.date.value,sector:f.sector.value,part:real.part_no,descr:(real.description||'').slice(0,200),qty:+f.qty.value,hold_qty:+(f.hold.value||0),problem:f.problem.value.trim(),inspector:f.inspector.value};
+  if(upd.qty+upd.hold_qty<1){btn.disabled=false;return toast('Enter a rejection or hold quantity',4000)}
+  let np=null;
+  if(edBlob){
+    np=`${me.uid}/${crypto.randomUUID()}.jpg`;
+    const u=await sb.storage.from('photos').upload(np,edBlob,{contentType:'image/jpeg'});
+    if(u.error){btn.disabled=false;return toast(u.error.message,6000)}
+    upd.photo_path=np;
+  }
+  const x=await sb.from('rejections').update(upd).eq('id',edId).select('id');
+  btn.disabled=false;
+  if(x.error||!x.data||!x.data.length){if(np)await sb.storage.from('photos').remove([np]);return toast(x.error?x.error.message:'Could not save. You can only edit your own entries.',6000)}
+  if(np&&r.photo_path)await sb.storage.from('photos').remove([r.photo_path]);
+  $('#edm').hidden=true;toast('Entry updated');await load(true);
 }
 
 /* ---------- multiple entries at a time (web and phone) ---------- */
 const MAXR=20;
 function mrowHtml(n,sec){
   return `<div class="card mr" style="background:#fafcfc"><div class="bar" style="margin:0;justify-content:space-between;align-items:center"><b class="mn">Entry ${n}</b><button type="button" class="x" data-act="mdel">Remove</button></div>
-  <div class="row"><div><label>Sector</label><select name="sector" required>${opts(sectors,sec)}</select></div>
-  <div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="1" step="1" inputmode="numeric" required></div></div>
+  <label>Sector</label><select name="sector" required>${opts(sectors,sec)}</select>
+  <div class="row"><div><label>Rejection qty (pcs)</label><input name="qty" type="number" min="0" step="1" inputmode="numeric" required></div><div><label>Hold qty (pcs)</label><input name="hold" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></div></div>
   <label>Part number (type or pick)</label><input name="part" list="pl2" required autocomplete="off" autocapitalize="characters" placeholder="Start typing part number…">
   <div class="pd" hidden></div>
   <label>Problem description</label><textarea name="problem" required maxlength="1000" style="min-height:70px"></textarea>
@@ -228,7 +279,7 @@ async function saveOne(r,f,folder){
   const path=`${folder}/${crypto.randomUUID()}.jpg`,real=r._real,q=n=>r.querySelector('[name='+n+']').value;
   let x=await sb.storage.from('photos').upload(path,r._b,{contentType:'image/jpeg'});
   if(x.error)return x.error.message;
-  x=await sb.from('rejections').insert({date:f.date.value,sector:q('sector'),part:real.part_no,descr:real.description.slice(0,200),qty:+q('qty'),problem:q('problem').trim(),inspector:f.inspector.value,photo_path:path});
+  x=await sb.from('rejections').insert({date:f.date.value,sector:q('sector'),part:real.part_no,descr:real.description.slice(0,200),qty:+q('qty'),hold_qty:+(q('hold')||0),problem:q('problem').trim(),inspector:f.inspector.value,photo_path:path});
   if(x.error){await sb.storage.from('photos').remove([path]);return x.error.message}
   return '';
 }
@@ -237,7 +288,7 @@ async function saveMulti(f){
   list.forEach(r=>{
     const pn=r.querySelector('[name=part]').value.trim().toUpperCase(),m=r.querySelector('.me');
     r._real=parts.find(p=>p.part_no.toUpperCase()===pn);m.hidden=true;
-    const err=!r._real?'Pick a part number from the list.':!r._b?'Photo evidence is required.':'';
+    const qv=(+r.querySelector('[name=qty]').value)+(+(r.querySelector('[name=hold]').value||0)),err=!r._real?'Pick a part number from the list.':qv<1?'Enter a rejection or hold quantity.':!r._b?'Photo evidence is required.':'';
     if(err){m.textContent=err;m.hidden=false;first=first||r}
   });
   if(first){first.scrollIntoView({behavior:'smooth',block:'center'});return toast('Fix the entries marked in red',4000)}
@@ -279,12 +330,12 @@ async function phoneRep(){
   rows=a.data;F={from:iso(new Date(Date.now()-29*864e5)),to:'',sector:'',q:''};phoneRepView();
 }
 function phoneRepView(){
-  const d=filt(),tot=d.reduce((x,r)=>x+r.qty,0);
+  const d=filt(),tot=d.reduce((x,r)=>x+r.qty,0),hd=d.reduce((x,r)=>x+(r.hold_qty||0),0);
   $('#pb').innerHTML=phoneTabs('r')+`<div class="card"><h3>Reports</h3><p class="mu sm">Entries added from phones.</p>
   <div class="row"><div><label>From</label><input type="date" id="pf1" value="${F.from}"></div><div><label>To</label><input type="date" id="pf2" value="${F.to}"></div></div>
-  <p class="sm">${d.length} entries · total qty ${tot}</p>
+  <p class="sm">${d.length} entries · rejected qty ${tot} · hold qty ${hd}</p>
   <div class="bar"><button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button></div></div>`+
-  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · qty ${r.qty}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
+  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · rejected ${r.qty}${r.hold_qty?` · hold ${r.hold_qty}`:''}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
   (d.length>50?`<p class="mu sm">Showing the latest 50. Excel and PDF include all ${d.length}.</p>`:'');
 }
 document.addEventListener('change',e=>{if(K&&(e.target.id==='pf1'||e.target.id==='pf2')){F.from=$('#pf1').value;F.to=$('#pf2').value;phoneRepView()}});
@@ -401,21 +452,21 @@ function show(){
 }
 const webIns=()=>me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||'';
 function dash(d){
-  const tot=d.reduce((a,r)=>a+r.qty,0),S=grp(d,'sector'),P=grp(d,'part'),by={};
+  const tot=d.reduce((a,r)=>a+r.qty,0),hold=d.reduce((a,r)=>a+(r.hold_qty||0),0),S=grp(d,'sector'),P=grp(d,'part'),by={};
   d.forEach(r=>by[r.date]=(by[r.date]||0)+r.qty);
   const days=Object.entries(by).sort().slice(-45),m=Math.max(1,...days.map(x=>x[1]));
-  return `<div class="grid">${kpi(tot,'Total rejected qty')}${kpi(d.length,'Entries')}${kpi(P.length,'Part numbers affected')}${kpi(S[0]?S[0][0]:'–','Top sector')}</div>
+  return `<div class="grid">${kpi(tot,'Total rejected qty')}${kpi(hold,'Total hold qty')}${kpi(d.length,'Entries')}${kpi(P.length,'Part numbers affected')}${kpi(S[0]?S[0][0]:'–','Top sector')}</div>
   <div class="card"><h3>Rejected qty by day</h3>${days.length?`<div class="tr">${days.map(([k,v])=>`<i title="${k}: ${v} pcs" style="height:${v/m*100}%"></i>`).join('')}</div><div class="mu sm">${days[0][0]} → ${days[days.length-1][0]}</div>`:'<p class="mu">No data</p>'}</div>
   <div class="two"><div class="card"><h3>By sector</h3>${bars(S)}</div><div class="card"><h3>Top part numbers</h3>${bars(P)}</div>
   <div class="card"><h3>By inspector</h3>${bars(grp(d,'inspector'))}</div>
-  <div class="card"><h3>Latest entries</h3>${d.slice(0,6).map(r=>`<div class="br" style="grid-template-columns:80px 1fr 44px"><span>${r.date}</span><span>${esc(r.part)} · ${esc(r.sector)}</span><b>${r.qty}</b></div>`).join('')||'<p class="mu">No data</p>'}</div></div>`;
+  <div class="card"><h3>Latest entries</h3>${d.slice(0,6).map(r=>`<div class="br" style="grid-template-columns:80px 1fr 70px"><span>${r.date}</span><span>${esc(r.part)} · ${esc(r.sector)}</span><b>${r.qty}${r.hold_qty?` +${r.hold_qty}H`:''}</b></div>`).join('')||'<p class="mu">No data</p>'}</div></div>`;
 }
 function recs(d){
   const v=d.slice(0,lim);
-  return `<div class="card"><div class="mu sm" style="margin-bottom:6px">Showing ${v.length} of ${d.length} entries</div><div class="wrap"><table><thead><tr><th>Date</th><th>Sector</th><th>Part no.</th><th>Description</th><th>Qty</th><th>Problem</th><th>Inspected by</th><th>Photo</th><th></th></tr></thead><tbody>
-  ${v.map(r=>`<tr><td>${r.date}</td><td>${esc(r.sector)}</td><td>${esc(r.part)}</td><td>${esc(r.descr)}</td><td>${r.qty}</td><td>${esc(r.problem)}</td><td>${esc(r.inspector)}</td>
+  return `<div class="card"><div class="mu sm" style="margin-bottom:6px">Showing ${v.length} of ${d.length} entries</div><div class="wrap"><table><thead><tr><th>Date</th><th>Sector</th><th>Part no.</th><th>Description</th><th>Rej. qty</th><th>Hold qty</th><th>Problem</th><th>Inspected by</th><th>Photo</th><th></th></tr></thead><tbody>
+  ${v.map(r=>`<tr><td>${r.date}</td><td>${esc(r.sector)}</td><td>${esc(r.part)}</td><td>${esc(r.descr)}</td><td>${r.qty}</td><td>${r.hold_qty||0}</td><td>${esc(r.problem)}</td><td>${esc(r.inspector)}</td>
   <td>${r.photo_path?`<img class="th" loading="lazy" data-p="${esc(r.photo_path)}" data-act="img" alt="photo">`:''}</td>
-  <td style="white-space:nowrap"><button class="l" data-act="epdf" data-id="${r.id}">PDF</button> ${me.role==='admin'||r.user_id===me.uid?`<button class="x" data-act="del" data-id="${r.id}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">No entries match.</td></tr>'}
+  <td style="white-space:nowrap"><button class="l" data-act="epdf" data-id="${r.id}">PDF</button> ${me.role==='admin'||r.user_id===me.uid?`<button class="l" data-act="ed" data-id="${r.id}">Edit</button> <button class="x" data-act="del" data-id="${r.id}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="10" class="mu">No entries match.</td></tr>'}
   </tbody></table></div>${d.length>lim?'<div class="bar"><button class="s" data-act="more">Show more</button></div>':''}</div>`;
 }
 async function thumbs(list){
@@ -425,7 +476,7 @@ async function thumbs(list){
 function activity(){
   const now=Date.now(),td=iso(new Date()),wk=iso(new Date(now-6*864e5)),day=r=>iso(new Date(r.created_at));
   const nm=e=>(members.find(m=>m.email===e)||{}).name||e||'?';
-  const L={'added':'added entry','deleted':'deleted entry','member added':'added member','member removed':'removed member','password reset':'reset password for'};
+  const L={'added':'added entry','edited':'edited entry','deleted':'deleted entry','member added':'added member','member removed':'removed member','password reset':'reset password for'};
   const trs=members.map(m=>{
     const mine=rows.filter(r=>m.uid&&r.user_id===m.uid),on=m.last_seen&&now-new Date(m.last_seen)<18e4,d7=mine.filter(r=>day(r)>=wk);
     return `<tr><td><span class="dot ${on?'on':''}"></span>${esc(m.name||m.email)}</td><td>${m.role}</td><td>${on?'Online now':ago(m.last_seen)}</td><td>${mine.filter(r=>day(r)===td).length}</td><td>${d7.length}</td><td>${d7.reduce((a,r)=>a+r.qty,0)}</td><td>${mine.length}</td></tr>`;
@@ -513,7 +564,7 @@ async function entryPdf(id){
   const r=rows.find(x=>x.id===id);if(!r)return;toast('Building PDF…',9e9);
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),W=210,hc=pdfHead(doc,W,'Incoming Rejection Report');
   doc.setFontSize(9);doc.setTextColor(90);doc.text('Reported: '+new Date(r.created_at).toLocaleString(),W-14,36,{align:'right'});
-  doc.autoTable({startY:41,theme:'grid',body:[['Date of rejection',r.date],['Sector',r.sector],['Part number',r.part],['Part description',r.descr||''],['Rejection quantity',r.qty+' pcs'],['Problem description',r.problem],['Inspected by',r.inspector]],
+  doc.autoTable({startY:41,theme:'grid',body:[['Date of rejection',r.date],['Sector',r.sector],['Part number',r.part],['Part description',r.descr||''],['Rejection quantity',r.qty+' pcs'],['Hold quantity',(r.hold_qty||0)+' pcs'],['Problem description',r.problem],['Inspected by',r.inspector]],
     styles:{fontSize:10,cellPadding:2.5},columnStyles:{0:{cellWidth:48,fontStyle:'bold',fillColor:[238,243,244]}},margin:{left:14,right:14},tableWidth:W-28});
   let y=doc.lastAutoTable.finalY+6;doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(30);doc.text('Photo evidence',14,y);doc.setFont('helvetica','normal');y+=3;
   const im=r.photo_path?await photoData(r.photo_path,1100,.8):null,maxH=272-y-22,maxW=W-28;
@@ -526,20 +577,21 @@ async function xl(){
   const d=filt();if(!d.length)return toast('Nothing to export');
   const withPh=d.length<=300;toast(withPh?'Building Excel with photos…':'Building Excel…',9e9);
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Rejections',{views:[{state:'frozen',ySplit:3}]}),hc=hex(cfg.color).map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
-  ws.columns=[{width:12},{width:12},{width:18},{width:30},{width:10},{width:42},{width:16},{width:22}];
-  ws.mergeCells('A1:H1');ws.getCell('A1').value=(cfg.company||'')+' — Incoming Rejection Report';ws.getCell('A1').font={bold:true,size:14,color:{argb:'FF'+hc}};
-  ws.mergeCells('A2:H2');ws.getCell('A2').value=`Period: ${F.from||'start'} to ${F.to||'today'}${F.sector?'   Sector: '+F.sector:''}   Entries: ${d.length}   Total qty: ${d.reduce((a,r)=>a+r.qty,0)}   Generated: ${new Date().toLocaleString()}`;
-  const h=ws.getRow(3);h.values=['Date','Sector','Part Number','Part Description','Rejection Qty','Problem Description','Inspected By','Photo Evidence'];
+  ws.columns=[{width:12},{width:12},{width:18},{width:30},{width:12},{width:11},{width:42},{width:16},{width:22}];
+  ws.mergeCells('A1:I1');ws.getCell('A1').value=(cfg.company||'')+' — Incoming Rejection Report';ws.getCell('A1').font={bold:true,size:14,color:{argb:'FF'+hc}};
+  ws.mergeCells('A2:I2');ws.getCell('A2').value=`Period: ${F.from||'start'} to ${F.to||'today'}${F.sector?'   Sector: '+F.sector:''}   Entries: ${d.length}   Total rejection qty: ${d.reduce((a,r)=>a+r.qty,0)}   Total hold qty: ${d.reduce((a,r)=>a+(r.hold_qty||0),0)}   Generated: ${new Date().toLocaleString()}`;
+  const h=ws.getRow(3);h.values=['Date','Sector','Part Number','Part Description','Rejection Qty','Hold Qty','Problem Description','Inspected By','Photo Evidence'];
   h.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+hc}}});
   const imgs={};
   if(withPh)for(let i=0;i<d.length;i+=8)await Promise.all(d.slice(i,i+8).map(async r=>{if(r.photo_path)imgs[r.id]=await photoData(r.photo_path,360,.6)}));
   d.forEach((r,i)=>{
-    const row=ws.addRow([r.date,r.sector,r.part,r.descr,r.qty,r.problem,r.inspector,withPh?'':(r.photo_path?'Yes':'No')]);
+    const row=ws.addRow([r.date,r.sector,r.part,r.descr,r.qty,r.hold_qty||0,r.problem,r.inspector,withPh?'':(r.photo_path?'Yes':'No')]);
     row.alignment={vertical:'middle',wrapText:true};
-    if(withPh){row.height=75;if(imgs[r.id]){const id=wb.addImage({base64:imgs[r.id],extension:'jpeg'});ws.addImage(id,{tl:{col:7.05,row:i+3.05},ext:{width:130,height:95}})}}
+    if(withPh){row.height=75;if(imgs[r.id]){const id=wb.addImage({base64:imgs[r.id],extension:'jpeg'});ws.addImage(id,{tl:{col:8.05,row:i+3.05},ext:{width:130,height:95}})}}
   });
-  const s=wb.addWorksheet('Summary');s.columns=[{width:28},{width:12}];
-  [['SECTOR',grp(d,'sector')],['PART NUMBER',grp(d,'part')],['INSPECTOR',grp(d,'inspector')]].forEach(([t,a])=>{const hr=s.addRow([t,'QTY']);hr.font={bold:true};a.forEach(x=>s.addRow(x));s.addRow([])});
+  const s=wb.addWorksheet('Summary');s.columns=[{width:28},{width:16},{width:12}];
+  const grp3=(a,k)=>{const m={};a.forEach(r=>{const e=m[r[k]]||(m[r[k]]=[0,0]);e[0]+=r.qty;e[1]+=r.hold_qty||0});return Object.entries(m).sort((x,y)=>y[1][0]-x[1][0]).map(([k,v])=>[k,v[0],v[1]])};
+  [['SECTOR',grp3(d,'sector')],['PART NUMBER',grp3(d,'part')],['INSPECTOR',grp3(d,'inspector')]].forEach(([t,a])=>{const hr=s.addRow([t,'REJECTION QTY','HOLD QTY']);hr.font={bold:true};a.forEach(x=>s.addRow(x));s.addRow([])});
   const buf=await wb.xlsx.writeBuffer(),u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
   a.href=u;a.download=`Incoming_Rejection_${iso(new Date())}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Excel ready');
 }
@@ -548,16 +600,16 @@ async function pdf(){
   const ph=$('#ph').checked&&d.length<=200,imgs={};
   toast('Building PDF…',9e9);
   if(ph)for(let i=0;i<d.length;i+=8)await Promise.all(d.slice(i,i+8).map(async r=>{if(r.photo_path)imgs[r.id]=await photoData(r.photo_path,320,.6)}));
-  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),tot=d.reduce((a,r)=>a+r.qty,0),hc=pdfHead(doc,297,'Incoming Rejection Report — Overall');
+  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),tot=d.reduce((a,r)=>a+r.qty,0),hq=d.reduce((a,r)=>a+(r.hold_qty||0),0),hc=pdfHead(doc,297,'Incoming Rejection Report — Overall');
   doc.setFontSize(9);doc.setTextColor(60);
   doc.text(`Period: ${F.from||'start'} to ${F.to||'today'}${F.sector?'   Sector: '+F.sector:''}   Generated: ${new Date().toLocaleString()}   By: ${me?(me.name||me.email):'Phone'}`,14,42);
-  doc.text(`Entries: ${d.length}     Total rejected qty: ${tot}${$('#ph').checked&&!ph?'     (photos omitted: more than 200 entries)':''}`,14,47);
+  doc.text(`Entries: ${d.length}     Total rejected qty: ${tot}     Total hold qty: ${hq}${$('#ph').checked&&!ph?'     (photos omitted: more than 200 entries)':''}`,14,47);
   const A=grp(d,'sector').slice(0,6),B=grp(d,'part').slice(0,6),C=grp(d,'inspector').slice(0,6),n=Math.max(A.length,B.length,C.length);
-  doc.autoTable({startY:51,head:[['Sector','Qty','Part number','Qty','Inspector','Qty']],body:Array.from({length:n},(_,i)=>[...(A[i]||['','']),...(B[i]||['','']),...(C[i]||['',''])]),styles:{fontSize:8},headStyles:{fillColor:hc},margin:{left:14,right:14}});
-  const head=['Date','Sector','Part No.','Description','Qty','Problem','Inspected by'];if(ph)head.push('Photo');
-  doc.autoTable({startY:doc.lastAutoTable.finalY+6,head:[head],body:d.map(r=>{const a=[r.date,r.sector,r.part,r.descr,r.qty,r.problem,r.inspector];if(ph)a.push('');return a}),
-    styles:{fontSize:8,valign:'middle',minCellHeight:ph?22:0},headStyles:{fillColor:hc},margin:{left:14,right:14},columnStyles:ph?{7:{cellWidth:30}}:{},
-    didDrawCell:h=>{if(ph&&h.section==='body'&&h.column.index===7){const im=imgs[d[h.row.index].id];if(im){const p=doc.getImageProperties(im),k=Math.min(26/p.width,20/p.height);doc.addImage(im,'JPEG',h.cell.x+1,h.cell.y+1,p.width*k,p.height*k)}}}});
+  doc.autoTable({startY:51,head:[['Sector','Rej. qty','Part number','Rej. qty','Inspector','Rej. qty']],body:Array.from({length:n},(_,i)=>[...(A[i]||['','']),...(B[i]||['','']),...(C[i]||['',''])]),styles:{fontSize:8},headStyles:{fillColor:hc},margin:{left:14,right:14}});
+  const head=['Date','Sector','Part No.','Description','Rej. qty','Hold qty','Problem','Inspected by'];if(ph)head.push('Photo');
+  doc.autoTable({startY:doc.lastAutoTable.finalY+6,head:[head],body:d.map(r=>{const a=[r.date,r.sector,r.part,r.descr,r.qty,r.hold_qty||0,r.problem,r.inspector];if(ph)a.push('');return a}),
+    styles:{fontSize:8,valign:'middle',minCellHeight:ph?22:0},headStyles:{fillColor:hc},margin:{left:14,right:14},columnStyles:ph?{8:{cellWidth:30}}:{},
+    didDrawCell:h=>{if(ph&&h.section==='body'&&h.column.index===8){const im=imgs[d[h.row.index].id];if(im){const p=doc.getImageProperties(im),k=Math.min(26/p.width,20/p.height);doc.addImage(im,'JPEG',h.cell.x+1,h.cell.y+1,p.width*k,p.height*k)}}}});
   const pc=doc.getNumberOfPages();
   for(let i=1;i<=pc;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(90);doc.text(`Page ${i} / ${pc}`,283,205,{align:'right'})}
   doc.save(`Incoming_Rejection_${iso(new Date())}.pdf`);toast('PDF ready');
@@ -595,6 +647,10 @@ document.addEventListener('click',async e=>{
   else if(a==='epdf')entryPdf(t.dataset.id);
   else if(a==='more'){lim+=100;show()}
   else if(a==='img'){const u=urls[t.dataset.p];if(u){$('#mo img').src=u;$('#mo').hidden=false}}
+  else if(a==='ed')openEdit(t.dataset.id);
+  else if(a==='edx')$('#edm').hidden=true;
+  else if(a==='ecam')$('#ecam').click();
+  else if(a==='egal')$('#egal').click();
   else if(a==='del'){
     if(!confirm('Delete this rejection entry?'))return;
     const r=rows.find(x=>x.id===t.dataset.id),x=await sb.from('rejections').delete().eq('id',t.dataset.id);
@@ -619,6 +675,7 @@ document.addEventListener('submit',async e=>{
     if(await saveEntry(f,me.uid)){toast('Saved');tab='rec';await load(true)}return;
   }
   if(K)return;
+  if(f.id==='edf'){await saveEdit(f);return}
   if(f.id==='af')signIn();
   else if(f.id==='suf')setup(f);
   else if(f.id==='pwf')myPass(f);
@@ -632,12 +689,13 @@ document.addEventListener('change',async e=>{
   const i=e.target;
   if(i.id==='cam'||i.id==='gal')pick(i.files[0]);
   else if(i.classList.contains('mc')||i.classList.contains('mg'))pickRow(i);
+  else if(i.id==='ecam'||i.id==='egal'){pickEdit(i.files[0]);i.value=''}
   else if(!K&&i.id==='lgf'&&i.files[0]){try{dbDo(setKV('logo',await logoFile(i.files[0])),'Logo saved')}catch{toast('Could not read that image')}}
   else if(!K&&i.id==='pxf'&&i.files[0]){importParts(i.files[0]);i.value=''}
 });
 document.addEventListener('input',e=>{
   const i=e.target;
-  if(i.name==='part'){const r=i.closest('.mr');r?partRow(i,r):partCheck(i)}
+  if(i.name==='part'){const r=i.closest('.mr')||i.closest('#edf');r?partRow(i,r):partCheck(i)}
   else if(i.id==='psq')partRows(i.value);
 });
 let db;['f1','f2','f3','f4'].forEach(id=>$('#'+id).addEventListener('input',()=>{
