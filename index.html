@@ -117,7 +117,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;b
     <button class="s" data-act="pm">This month</button><button class="s" data-act="p30">Last 30 days</button><button class="s" data-act="pall">All time</button>
     <span class="sp"></span>
     <label class="inl"><input type="checkbox" id="ph" checked> Photos in PDF</label>
-    <button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button>
+    <button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button><button class="p" data-act="allpng">PNG</button><button class="s" id="lastpng" data-act="batch" hidden>PNG of last multiple entry</button>
    </div>
   </div>
   <div id="v"></div>
@@ -306,7 +306,7 @@ async function saveOne(r,f,folder){
   if(x.error)return x.error.message;
   x=await sb.from('rejections').insert({date:f.date.value,sector:q('sector'),part:real.part_no,descr:real.description.slice(0,200),qty:+q('qty'),hold_qty:+(q('hold')||0),problem:q('problem').trim(),inspector:f.inspector.value,photo_path:path});
   if(x.error){await sb.storage.from('photos').remove([path]);return x.error.message}
-  return '';
+  r._path=path;return '';
 }
 async function saveMulti(f){
   const list=[...document.querySelectorAll('#mrows .mr')],btn=f.querySelector('button.p');let first=null;
@@ -317,16 +317,16 @@ async function saveMulti(f){
     if(err){m.textContent=err;m.hidden=false;first=first||r}
   });
   if(first){first.scrollIntoView({behavior:'smooth',block:'center'});return toast('Fix the entries marked in red',4000)}
-  btn.disabled=true;const folder=K?'phone':me.uid;let ok=0,bad=0,i=0;
+  btn.disabled=true;const folder=K?'phone':me.uid,done=[];let ok=0,bad=0,i=0;
   for(const r of list){
     toast(`Saving ${++i} of ${list.length}…`,9e9);
     const e=await saveOne(r,f,folder),m=r.querySelector('.me');
-    if(e){bad++;m.textContent='Not saved: '+e;m.hidden=false}else{ok++;r.remove()}
+    if(e){bad++;m.textContent='Not saved: '+e;m.hidden=false}else{ok++;done.push(r._path);r.remove()}
   }
-  btn.disabled=false;mNum();
+  btn.disabled=false;mNum();if(done.length){lastBatch=done;$('#lastpng').hidden=false}
   if(K&&ok){try{localStorage.setItem('ins',f.inspector.value)}catch{}}
   if(!bad){
-    if(K){phoneMulti(`Saved ${ok} entries ✓`);window.scrollTo(0,0)}else{toast(`${ok} entries saved`);tab='rec';await load(true)}
+    if(K){phoneMulti(`Saved ${ok} entries ✓<br><button type="button" class="p" data-act="batch">PNG report of these entries</button>`);window.scrollTo(0,0)}else{toast(`${ok} entries saved`);tab='rec';await load(true)}
     return;
   }
   toast(`${ok} saved, ${bad} not saved. Fix the red entries and press Save again.`,8000);
@@ -359,8 +359,8 @@ function phoneRepView(){
   $('#pb').innerHTML=phoneTabs('r')+`<div class="card"><h3>Reports</h3><p class="mu sm">Entries added from phones.</p>
   <div class="row"><div><label>From</label><input type="date" id="pf1" value="${F.from}"></div><div><label>To</label><input type="date" id="pf2" value="${F.to}"></div></div>
   <p class="sm">${d.length} entries · rejected qty ${tot} · hold qty ${hd}</p>
-  <div class="bar"><button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button></div></div>`+
-  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · rejected ${r.qty}${r.hold_qty?` · hold ${r.hold_qty}`:''}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="ed" data-id="${r.id}">Edit</button><button class="s" data-act="epdf" data-id="${r.id}">PDF</button></div></div>`).join('')+
+  <div class="bar"><button class="p" data-act="xl">Excel (with photos)</button><button class="p" data-act="pdf">PDF</button><button class="p" data-act="allpng">PNG</button></div></div>`+
+  d.slice(0,50).map(r=>`<div class="card"><b>${esc(r.part)}</b> · rejected ${r.qty}${r.hold_qty?` · hold ${r.hold_qty}`:''}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.inspector)}</span><div class="bar"><button class="s" data-act="ed" data-id="${r.id}">Edit</button><button class="s" data-act="epdf" data-id="${r.id}">PDF</button><button class="s" data-act="epng" data-id="${r.id}">PNG</button></div></div>`).join('')+
   (d.length>50?`<p class="mu sm">Showing the latest 50. Excel and PDF include all ${d.length}.</p>`:'');
 }
 document.addEventListener('change',e=>{if(K&&(e.target.id==='pf1'||e.target.id==='pf2')){F.from=$('#pf1').value;F.to=$('#pf2').value;phoneRepView()}});
@@ -552,7 +552,7 @@ function recs(d){
   return `<div class="card"><div class="mu sm" style="margin-bottom:6px">Showing ${v.length} of ${d.length} entries</div><div class="wrap"><table><thead><tr><th>Date</th><th>Sector</th><th>Part no.</th><th>Description</th><th>Rej. qty</th><th>Hold qty</th><th>Problem</th><th>Inspected by</th><th>Photo</th><th></th></tr></thead><tbody>
   ${v.map(r=>`<tr><td>${r.date}</td><td>${esc(r.sector)}</td><td>${esc(r.part)}</td><td>${esc(r.descr)}</td><td>${r.qty}</td><td>${r.hold_qty||0}</td><td>${esc(r.problem)}</td><td>${esc(r.inspector)}</td>
   <td>${r.photo_path?`<img class="th" loading="lazy" data-p="${esc(r.photo_path)}" data-act="img" alt="photo">`:''}</td>
-  <td style="white-space:nowrap"><button class="l" data-act="epdf" data-id="${r.id}">PDF</button> ${me.role==='admin'||r.user_id===me.uid?`<button class="l" data-act="ed" data-id="${r.id}">Edit</button> <button class="x" data-act="del" data-id="${r.id}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="10" class="mu">No entries match.</td></tr>'}
+  <td style="white-space:nowrap"><button class="l" data-act="epdf" data-id="${r.id}">PDF</button> <button class="l" data-act="epng" data-id="${r.id}">PNG</button> ${me.role==='admin'||r.user_id===me.uid?`<button class="l" data-act="ed" data-id="${r.id}">Edit</button> <button class="x" data-act="del" data-id="${r.id}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="10" class="mu">No entries match.</td></tr>'}
   </tbody></table></div>${d.length>lim?'<div class="bar"><button class="s" data-act="more">Show more</button></div>':''}</div>`;
 }
 async function thumbs(list){
@@ -659,6 +659,73 @@ async function entryPdf(id){
   doc.line(14,284,70,284);doc.text('Inspected by: '+r.inspector,14,288);doc.line(W-70,284,W-14,284);doc.text('Quality Head',W-70,288);
   doc.save(`Rejection_${r.part}_${r.date}.pdf`);toast('PDF ready');
 }
+/* reports as pictures, drawn on a 210 mm wide canvas (mm units) */
+const loadImg=src=>new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
+async function sheet(H,title,note){
+  const W=210,k=8,c=document.createElement('canvas');c.width=W*k;c.height=Math.ceil(H*k);
+  const g=c.getContext('2d');g.scale(k,k);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  const col=cfg.color||'#0E6B6E',font=(pt,b)=>g.font=`${b?'bold ':''}${pt*.353}px Helvetica,Arial,sans-serif`;
+  const text=(t,x,y,pt,o={})=>{font(pt,o.b);g.fillStyle=o.c||'#1e1e1e';g.textAlign=o.a||'left';g.fillText(t,x,y)};
+  const line=(x1,y1,x2,y2,cl,w)=>{g.strokeStyle=cl;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+  const wrap=(t,max,pt,n)=>{font(pt);const out=[];String(t||'').split('\n').forEach(par=>{let l='';for(const ch of par.split(/(\s+)/)){
+    if(g.measureText(l+ch).width<=max){l+=ch;continue}
+    if(l.trim())out.push(l.trim());l='';for(const x of ch){if(g.measureText(l+x).width>max){out.push(l);l=''}l+=x}}
+    out.push(l.trim())});if(out.length>n){out.length=n;out[n-1]+=' …'}return out};
+  const logo=await loadImg(cfg.logo);if(logo){const h=14,w=Math.min(55,h*logo.width/logo.height);g.drawImage(logo,14,10,w,w*logo.height/logo.width)}
+  text(cfg.company||'',W-14,16,15,{b:1,c:col,a:'right'});
+  text('Quality Inspection · Incoming Material',W-14,21,9,{c:'#5a5a5a',a:'right'});
+  line(14,27,W-14,27,col,.6);
+  text(title,14,36,14,{b:1});text(note,W-14,36,9,{c:'#5a5a5a',a:'right'});
+  const save=async name=>{const blob=await new Promise(ok=>c.toBlob(ok,'image/png')),u=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=u;a.download=name.replace(/[^\w.-]+/g,'_')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('PNG ready')};
+  return {W,g,text,line,wrap,save};
+}
+async function entryPng(id){
+  const r=rows.find(x=>x.id===id);if(!r)return;toast('Building PNG…',9e9);
+  const {W,g,text,line,wrap,save}=await sheet(297,'Incoming Rejection Report','Reported: '+new Date(r.created_at).toLocaleString());
+  let y=41;
+  [['Date of rejection',r.date],['Sector',r.sector],['Part number',r.part],['Part description',r.descr||''],['Rejection quantity',r.qty+' pcs'],['Hold quantity',(r.hold_qty||0)+' pcs'],['Problem description',r.problem],['Inspected by',r.inspector]].forEach(([a,b])=>{
+    const l=wrap(b,W-28-48-5,10,12),h=l.length*4.1+4;
+    g.fillStyle='#eef3f4';g.fillRect(14,y,48,h);g.strokeStyle='#c8c8c8';g.lineWidth=.2;g.strokeRect(14,y,48,h);g.strokeRect(62,y,W-76,h);
+    text(a,16.5,y+5.6,10,{b:1});l.forEach((t,i)=>text(t,64.5,y+5.6+i*4.1,10));y+=h});
+  y+=6;text('Photo evidence',14,y,11,{b:1});y+=3;
+  const im=await loadImg(r.photo_path?await photoData(r.photo_path,1600,.85):null),maxH=272-y,maxW=W-28;
+  if(im){const f=Math.min(maxW/im.width,maxH/im.height);g.drawImage(im,14,y,im.width*f,im.height*f)}else text('No photo attached',14,y+6,9,{c:'#787878'});
+  line(14,284,70,284,'#787878',.3);text('Inspected by: '+r.inspector,14,288,9,{c:'#3c3c3c'});
+  line(W-70,284,W-14,284,'#787878',.3);text('Quality Head',W-70,288,9,{c:'#3c3c3c'});
+  await save(`Rejection_${r.part}_${r.date}`);
+}
+/* many entries in one picture: one block per part, each with its photo */
+async function manyPng(list){
+  if(!list.length)return toast('Nothing to export');
+  if(list.length>20)return toast('PNG holds up to 20 entries. Narrow the dates, or use PDF.',6000);
+  toast('Building PNG…',9e9);
+  const B=54,H=Math.max(297,48+list.length*B+32);
+  const {W,g,text,line,wrap,save}=await sheet(H,'Incoming Rejection Report',`${list.length} entries · Generated: ${new Date().toLocaleString()}`);
+  const sum=k=>list.reduce((a,r)=>a+(r[k]||0),0);
+  text(`Total rejection qty: ${sum('qty')} pcs     Total hold qty: ${sum('hold_qty')} pcs`,14,43,10,{b:1});
+  const ims=await Promise.all(list.map(async r=>loadImg(r.photo_path?await photoData(r.photo_path,700,.8):null)));
+  list.forEach((r,i)=>{
+    const y=48+i*B;g.strokeStyle='#c8c8c8';g.lineWidth=.2;g.strokeRect(14,y,W-28,B-3);
+    const im=ims[i];if(im){const f=Math.min(58/im.width,47/im.height);g.drawImage(im,16,y+2,im.width*f,im.height*f)}else text('No photo',18,y+9,9,{c:'#787878'});
+    const x=78,w=W-14-x-3;
+    text(wrap(`${i+1}. ${r.part}`,w,12,1)[0],x,y+7,12,{b:1});
+    let t=y+12.5;const put=(v,n)=>wrap(v,w,9,n).forEach(l=>{text(l,x,t,9);t+=4});
+    put(r.descr||'',2);put(`Date: ${r.date}     Sector: ${r.sector}`,1);put(`Rejection qty: ${r.qty} pcs     Hold qty: ${r.hold_qty||0} pcs`,1);
+    put('Problem: '+r.problem,4);put('Inspected by: '+r.inspector,1);
+  });
+  const names=[...new Set(list.map(r=>r.inspector))];
+  line(14,H-13,70,H-13,'#787878',.3);text('Inspected by: '+(names.length===1?names[0]:''),14,H-9,9,{c:'#3c3c3c'});
+  line(W-70,H-13,W-14,H-13,'#787878',.3);text('Quality Head',W-70,H-9,9,{c:'#3c3c3c'});
+  await save(`Rejection_Report_${list.length}_entries_${iso(new Date())}`);
+}
+/* the parts just saved from Multiple entry */
+let lastBatch=[];
+async function batchPng(){
+  const a=await sb.from('rejections').select('*').in('photo_path',lastBatch).order('created_at');
+  if(a.error)return toast(a.error.message,6000);
+  await sign(a.data.map(r=>r.photo_path));await manyPng(a.data);
+}
 async function xl(){
   const d=filt();if(!d.length)return toast('Nothing to export');
   const withPh=d.length<=300;toast(withPh?'Building Excel with photos…':'Building Excel…',9e9);
@@ -716,7 +783,7 @@ document.addEventListener('click',async e=>{
   if(a==='mdel'){if($('#mrows').children.length<2)return toast('Keep at least one entry');t.closest('.mr').remove();return mNum()}
   if(K){ /* phone mode: only entry and read-only reports */
     if(a==='pnew')phoneForm('');else if(a==='pmulti')phoneMulti('');else if(a==='prep')phoneRep();
-    else if(a==='xl')xl();else if(a==='pdf')pdf();else if(a==='epdf')entryPdf(t.dataset.id);
+    else if(a==='xl')xl();else if(a==='pdf')pdf();else if(a==='epdf')entryPdf(t.dataset.id);else if(a==='epng')entryPng(t.dataset.id);else if(a==='allpng')manyPng(filt());else if(a==='batch')batchPng();
     else if(a==='ed')openEdit(t.dataset.id);else if(a==='edx')$('#edm').hidden=true;else if(a==='ecam')$('#ecam').click();else if(a==='egal')$('#egal').click();
     return;
   }
@@ -732,6 +799,9 @@ document.addEventListener('click',async e=>{
   else if(a==='xl')xl();
   else if(a==='pdf')pdf();
   else if(a==='epdf')entryPdf(t.dataset.id);
+  else if(a==='epng')entryPng(t.dataset.id);
+  else if(a==='allpng')manyPng(filt());
+  else if(a==='batch')batchPng();
   else if(a==='more'){lim+=100;show()}
   else if(a==='img'){const u=urls[t.dataset.p];if(u){$('#mo img').src=u;$('#mo').hidden=false}}
   else if(a==='ed')openEdit(t.dataset.id);
