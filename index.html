@@ -196,6 +196,11 @@ html[data-theme=dark]{--bg:#0B1520;--tx:#E6EEF4;--mu:#9DB1C2;--bd:#2A3D50;--sf:#
 .lg2 u{grid-column:2/-1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden;text-decoration:none;margin-top:4px}
 .lg2 em{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--c),var(--h))}
 
+/* daily rejection */
+nav button[data-tab=daily],#pb>.bar:first-child button[data-act=pdaily]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14v16H5zM8 3v4M16 3v4M5 10h14M9 15h6'/%3E%3C/svg%3E")}
+.drg{border:1px solid var(--bd);border-radius:12px;padding:0 12px;margin-top:10px}.drg summary{cursor:pointer;font-weight:600;padding:12px 0}
+.drc{display:flex;gap:10px;align-items:center;font-weight:400;margin:0;padding:8px 0}.drc input{width:20px;height:20px;min-height:0;flex:none;margin:0}.drg>input{margin:6px 0 12px}
+
 </style></head>
 <body>
 <div id="auth" class="card" style="max-width:400px;margin:40px auto" hidden>
@@ -218,7 +223,7 @@ html[data-theme=dark]{--bg:#0B1520;--tx:#E6EEF4;--mu:#9DB1C2;--bd:#2A3D50;--sf:#
 <div id="phone" hidden><header><div class="lg"><img id="plg" alt="" hidden><h1 id="pco">Incoming Rejection Log</h1></div><button type="button" class="g" data-thm></button></header><div class="pa" id="pb"></div></div>
 <div id="app" hidden>
  <header><div class="lg"><img id="lg" alt="" hidden><h1 id="co">Incoming Rejection Log</h1></div><div><span id="who" class="sm"></span> <button type="button" class="g" data-thm></button> <button class="g" data-act="mypw">My password</button> <button class="g" data-act="out">Sign out</button></div></header>
- <nav><button data-tab="dash">Dashboard</button><button data-tab="rec">Records</button><button data-tab="new">New entry</button><button data-tab="multi">Multiple entry</button><button data-tab="act" class="ad">Activity</button><button data-tab="team" class="ad">Team</button><button data-tab="set" class="ad">Settings</button></nav>
+ <nav><button data-tab="dash">Dashboard</button><button data-tab="rec">Records</button><button data-tab="new">New entry</button><button data-tab="multi">Multiple entry</button><button data-tab="daily">Daily rejection</button><button data-tab="act" class="ad">Activity</button><button data-tab="team" class="ad">Team</button><button data-tab="set" class="ad">Settings</button></nav>
  <main>
   <div id="fb" class="card" hidden>
    <div class="row">
@@ -479,7 +484,7 @@ async function phoneStart(){
   if(!ok){$('#pb').innerHTML='<div class="card"><h3>Phone not authorised</h3><p class="mu">Ask your admin for the phone link from the web app (Settings → Phone app).</p></div>';return}
   phoneForm('');
 }
-const phoneTabs=a=>`<div class="bar" style="margin:0 0 10px"><button class="${a==='n'?'p':'s'}" data-act="pnew">New entry</button><button class="${a==='m'?'p':'s'}" data-act="pmulti">Multiple entry</button><button class="${a==='r'?'p':'s'}" data-act="prep">Reports</button></div>`;
+const phoneTabs=a=>`<div class="bar" style="margin:0 0 10px"><button class="${a==='n'?'p':'s'}" data-act="pnew">New entry</button><button class="${a==='m'?'p':'s'}" data-act="pmulti">Multiple entry</button><button class="${a==='r'?'p':'s'}" data-act="prep">Reports</button><button class="${a==='d'?'p':'s'}" data-act="pdaily">Daily</button></div>`;
 function phoneMulti(msg){
   let last='';try{last=localStorage.getItem('ins')||''}catch{}
   $('#pb').innerHTML=phoneTabs('m')+(msg?`<div class="ok">${msg}</div>`:'')+multiHtml(last);
@@ -589,7 +594,7 @@ async function load(force){
   const m=await sb.from('members').select('*').order('created_at');members=m.data||[];
   if(me.role==='admin'){const x=await sb.from('activity').select('*').order('at',{ascending:false}).limit(100);acts=x.data||[]}
   const cur=F.sector;$('#f3').innerHTML='<option value="">All sectors</option>'+[...new Set([...sectors,...rows.map(r=>r.sector)])].sort().map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
-  if(force||(tab!=='new'&&tab!=='multi'&&tab!=='team'&&tab!=='set'))show();
+  if(force||(tab!=='daily'&&tab!=='new'&&tab!=='multi'&&tab!=='team'&&tab!=='set'))show();
 }
 const filt=()=>rows.filter(r=>(!F.from||r.date>=F.from)&&(!F.to||r.date<=F.to)&&(!F.sector||r.sector===F.sector)&&(!F.q||[r.part,r.descr,r.problem,r.inspector,r.sector].join(' ').toLowerCase().includes(F.q.toLowerCase())));
 const grp=(a,k)=>{const m={};a.forEach(r=>m[r[k]]=(m[r[k]]||0)+r.qty);return Object.entries(m).sort((x,y)=>y[1]-x[1])};
@@ -610,12 +615,93 @@ function show(){
   document.querySelectorAll('nav .ad').forEach(b=>b.hidden=me.role!=='admin');
   $('#fb').hidden=!(tab==='dash'||tab==='rec');
   const d=filt();
-  $('#v').innerHTML=tab==='dash'?dash(d):tab==='rec'?recs(d):tab==='new'?formHtml(webIns()):tab==='multi'?multiHtml(webIns()):tab==='act'?activity():tab==='team'?team():settings();
+  $('#v').innerHTML=tab==='dash'?dash(d):tab==='rec'?recs(d):tab==='new'?formHtml(webIns()):tab==='multi'?multiHtml(webIns()):tab==='daily'?'<div id="drbox"></div>':tab==='act'?activity():tab==='team'?team():settings();
   if(tab==='new')photoBlob=photoBlob2=null;
+  if(tab==='daily')drOpen();
   if(tab==='rec')thumbs(d.slice(0,lim));
   if(tab==='set')partRows($('#psq')?$('#psq').value:'');
 }
 const webIns=()=>me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||'';
+/* ---------- daily rejection (replaces the Google Form) ---------- */
+let dr=[],drId=null,DF={from:'',to:''};
+const DR_LINES=['LL','QQ','M','G','KZ','XX','L','OO'];
+const DR_PICK=[['case_dmg','CASE',['DAMAGE','TPD']],['cover_dmg','COVER',['DAMAGE','TPD']],
+ ['thermal','Thermal S/A',['1. SHUNT BEND','2. SUPPORT BEND','3. SHUNT MISS','4. SUPPORT MISS','5. TRIPPLE WELD','6. MOVING CONDUCT SUPPORT MISS','7. MOVING CONTACT BEND','9. BIMETAL BEND','12. MOVING SUPPORT DAMAGE']],
+ ['magnetic','MAGNETIC S/A',['2. LUG MISS','3. PRAME WELD','4. CONNECTOR BEND','5. CONNECTOR WELD','6. VARIENT','7. CORE ASSEMBLY MISS']],
+ ['mechanism','MECHANISM S/A',['1. TRIPPING BAR MISS','2. SPRING POSITION WRONG','5. HAIR NOTICED']],
+ ['toggle','TOGGLE',[]],['archute','ARCHUTE',[]]];
+const drOpts=(a,v)=>[...new Set([...a,...(v?[v]:[])])].map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+function drPick([k,label,opts],val){
+  const have=(val||'').split(',').map(x=>x.trim()).filter(Boolean),other=have.filter(x=>!opts.includes(x)).join(', ');
+  return `<details class="drg" ${have.length?'open':''}><summary>${label}</summary>${opts.map(o=>`<label class="drc"><input type="checkbox" name="${k}" value="${esc(o)}" ${have.includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}
+  <input name="${k}_o" placeholder="Other ${label}" aria-label="Other ${label}" value="${esc(other)}"></details>`;
+}
+function drForm(r){
+  drId=r?r.id:null;const v=r||{date:iso(new Date())};
+  let last='';try{last=localStorage.getItem('drins')||''}catch{}
+  const who=v.analysed_by||last;
+  $('#drform').innerHTML=`<form id="drf" class="card"><h3>${r?'Edit daily rejection':'New daily rejection'}</h3>
+  <div class="row"><div><label>Date</label><input type="date" name="date" required value="${v.date}"></div>
+  <div><label>Sector</label><select name="sector" required><option value="">Select…</option>${drOpts(sectors,v.sector)}</select></div></div>
+  <div class="row"><div><label>Shift</label><select name="shift" required><option value="">Select…</option>${drOpts(['1st Shift','2nd Shift','3rd Shift'],v.shift)}</select></div>
+  <div><label>Line</label><select name="line" required><option value="">Select…</option>${drOpts(DR_LINES,v.line)}</select></div></div>
+  <label>Rating</label><input name="rating" required list="drr" value="${esc(v.rating)}"><datalist id="drr">${[...new Set(dr.map(x=>x.rating))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  ${DR_PICK.map(p=>drPick(p,v[p[0]])).join('')}
+  <label>Rejection analysed by</label><select name="analysed_by" required><option value="">Select…</option>${drOpts(inspectors,who)}</select>
+  <div class="row"><div><label>Line production qty</label><input type="number" name="prod_qty" min="0" step="1" inputmode="numeric" required value="${v.prod_qty??''}"></div>
+  <div><label>Line rejection qty</label><input type="number" name="rej_qty" min="0" step="1" inputmode="numeric" required value="${v.rej_qty??''}"></div></div>
+  <div class="bar"><button class="p" type="submit">${r?'Save changes':'Save daily rejection'}</button>${r?'<button type="button" class="s" data-dr="cancel">Cancel</button>':''}</div></form>`;
+}
+const drFilt=()=>dr.filter(r=>(!DF.from||r.date>=DF.from)&&(!DF.to||r.date<=DF.to));
+const drRate=a=>{const w=a.filter(r=>r.prod_qty>0),p=w.reduce((x,r)=>x+r.prod_qty,0);return p?(w.reduce((x,r)=>x+r.rej_qty,0)/p*100).toFixed(2)+'%':'–'};
+const drSum=(a,k)=>a.reduce((x,r)=>x+(r[k]||0),0);
+const drDefects=r=>DR_PICK.filter(p=>r[p[0]]).map(p=>`${p[1]}: ${r[p[0]]}`).join(' | ');
+function drRep(){
+  const d=drFilt(),lines=[...new Set(d.map(r=>r.line))].map(l=>[l,d.filter(r=>r.line===l)]).sort((a,b)=>drSum(b[1],'rej_qty')-drSum(a[1],'rej_qty'));
+  const mine=r=>K||me.role==='admin'||r.user_id===me.uid;
+  $('#drrep').innerHTML=`<div class="card"><h3>Summary by line</h3>
+  <div class="row"><div><label>From</label><input type="date" id="drfrom" value="${DF.from}"></div><div><label>To</label><input type="date" id="drto" value="${DF.to}"></div></div>
+  <p><b>Produced ${num(drSum(d,'prod_qty'))} · Rejected ${num(drSum(d,'rej_qty'))} · Rate ${drRate(d)}</b></p>
+  <div class="wrap"><table><thead><tr><th>Line</th><th>Entries</th><th>Produced</th><th>Rejected</th><th>Rate</th></tr></thead><tbody>${lines.map(([l,a])=>`<tr><td>${esc(l)}</td><td>${a.length}</td><td>${num(drSum(a,'prod_qty'))}</td><td>${num(drSum(a,'rej_qty'))}</td><td>${drRate(a)}</td></tr>`).join('')||'<tr><td colspan="5" class="mu">No entries.</td></tr>'}</tbody></table></div>
+  <div class="bar"><button class="p" data-dr="xl">Download Excel</button></div></div>
+  <div class="card"><h3>Entries (${d.length})</h3>${d.slice(0,100).map(r=>`<div class="le" style="display:block"><b>${esc(r.line)}</b> · ${esc(r.rating)} · produced ${r.prod_qty==null?'<span style="color:var(--rd)">missing</span>':num(r.prod_qty)} · rejected ${num(r.rej_qty)}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.shift)} · ${esc(r.analysed_by)}<br>${esc(drDefects(r))}</span>
+  ${mine(r)?`<div class="bar"><button class="s" data-dr="edit" data-id="${r.id}">Edit</button>${K?'':`<button class="x" data-dr="del" data-id="${r.id}">Delete</button>`}</div>`:''}</div>`).join('')}${d.length>100?'<p class="mu sm">Showing the latest 100. Excel has all of them.</p>':''}</div>`;
+}
+async function drOpen(){
+  $('#drbox').innerHTML='<div id="drform"></div><div id="drrep"><div class="card"><p class="mu">Loading…</p></div></div>';
+  await drLoad();if($('#drform'))drForm();
+}
+async function drLoad(){
+  const a=await sb.from('daily_rejections').select('*').order('date',{ascending:false}).order('created_at',{ascending:false}).limit(5000);
+  if(!$('#drrep'))return;
+  if(a.error){$('#drrep').innerHTML=`<div class="card"><p class="mu">${esc(a.error.message)}</p></div>`;return}
+  dr=a.data;drRep();
+}
+async function drSave(f){
+  const btn=f.querySelector('[type=submit]');btn.disabled=true;
+  const fd=new FormData(f),r={date:fd.get('date'),sector:fd.get('sector'),shift:fd.get('shift'),line:fd.get('line'),rating:fd.get('rating').trim(),analysed_by:fd.get('analysed_by'),prod_qty:+fd.get('prod_qty'),rej_qty:+fd.get('rej_qty')};
+  DR_PICK.forEach(([k])=>r[k]=[...fd.getAll(k),String(fd.get(k+'_o')||'').trim()].filter(Boolean).join(', ')||null);
+  const a=drId?await sb.from('daily_rejections').update(r).eq('id',drId).select('id'):await sb.from('daily_rejections').insert(r).select('id');
+  if(a.error||!a.data.length){btn.disabled=false;return toast(a.error?a.error.message:'Could not save. You can only change your own entries.',5000)}
+  try{localStorage.setItem('drins',r.analysed_by)}catch{}
+  toast('Saved');drForm();window.scrollTo(0,0);await drLoad();
+}
+function drExcel(){
+  const head=['Timestamp','Date','Sector','Shift','Lines','Rating',...DR_PICK.map(p=>p[1]),'Rejection Analysed By','Line Production Quantity','Line Rejection Quantity','Overall Quantity'];
+  const rows=drFilt().slice().reverse().map(r=>[new Date(r.created_at).toLocaleString('en-IN'),r.date,r.sector,r.shift,r.line,r.rating,...DR_PICK.map(p=>r[p[0]]||''),r.analysed_by,r.prod_qty??'',r.rej_qty,r.prod_qty==null?'':r.prod_qty+r.rej_qty]);
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([head,...rows]);ws['!cols']=head.map(h=>({wch:Math.max(12,h.length+2)}));
+  XLSX.utils.book_append_sheet(wb,ws,'Daily Rejection');XLSX.writeFile(wb,'Daily_Rejection_'+iso(new Date())+'.xlsx');
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-dr]');if(!t)return;const a=t.dataset.dr;
+  if(a==='cancel')return drForm();
+  if(a==='xl')return drExcel();
+  if(a==='edit'){drForm(dr.find(r=>r.id===t.dataset.id));return $('#drform').scrollIntoView()}
+  if(a==='del'&&confirm('Delete this daily rejection entry?')){const x=await sb.from('daily_rejections').delete().eq('id',t.dataset.id).select('id');if(x.error||!x.data.length)return toast('Could not delete',4000);await drLoad()}
+});
+document.addEventListener('change',e=>{if(e.target.id==='drfrom'){DF.from=e.target.value;drRep()}else if(e.target.id==='drto'){DF.to=e.target.value;drRep()}});
+function phoneDaily(){$('#pb').innerHTML=phoneTabs('d')+'<div id="drbox"></div>';drOpen()}
+
 /* ---------- chart tooltip ---------- */
 const ct=document.createElement('div');ct.id='ct';ct.hidden=true;document.body.append(ct);
 function showTip(e){const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){ct.hidden=true;return}ct.textContent=t.getAttribute('data-tip');ct.hidden=false;ct.style.left=Math.max(8,Math.min(e.clientX+14,innerWidth-ct.offsetWidth-8))+'px';ct.style.top=Math.min(e.clientY+16,innerHeight-ct.offsetHeight-8)+'px'}
@@ -936,6 +1022,7 @@ document.addEventListener('click',async e=>{
   if(a==='mcam')return t.closest('.mr').querySelector('.mc').click();
   if(a==='mgal')return t.closest('.mr').querySelector('.mg').click();
   if(a==='madd')return mAdd();
+  if(a==='pdaily')return phoneDaily();
   if(a==='mdel'){if($('#mrows').children.length<2)return toast('Keep at least one entry');t.closest('.mr').remove();return mNum()}
   if(K){ /* phone mode: only entry and read-only reports */
     if(a==='pnew')phoneForm('');else if(a==='pmulti')phoneMulti('');else if(a==='prep')phoneRep();
@@ -982,6 +1069,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
+  if(f.id==='drf'){await drSave(f);return}
   if(f.id==='mef'){await saveMulti(f);return}
   if(f.id==='edf'){await saveEdit(f);return}
   if(f.id==='ef'){
