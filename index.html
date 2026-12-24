@@ -184,6 +184,18 @@ html[data-theme=dark]{--bg:#0B1520;--tx:#E6EEF4;--mu:#9DB1C2;--bd:#2A3D50;--sf:#
 [data-theme=dark] .row>div:has(>[name=hold]) label{color:#FFC861}
 [data-theme=dark] :is(input[name=qty],input[name=hold]){background:var(--in)}
 @media(max-width:700px){[data-theme=dark] nav button.on{background:var(--hd)!important;color:#fff}}
+/* share rings */
+.rg2{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:8px}
+.rs2{width:220px;max-width:100%;height:auto;aspect-ratio:1;overflow:visible}
+.rs2 .seg{transition:stroke-width .15s,filter .15s;filter:drop-shadow(0 3px 6px color-mix(in srgb,var(--g) 45%,transparent))}
+.rs2 .seg:hover{stroke-width:40;opacity:1}
+.lg2{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:8px}
+.lg2 li{display:grid;grid-template-columns:34px 1fr auto 44px;column-gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--c) 12%,transparent)}
+.lg2 i{grid-row:span 2;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:#08131d;background:linear-gradient(135deg,var(--h),var(--c))}
+.lg2 b{text-align:right}.lg2 small{text-align:right;color:var(--mu)}
+.lg2 u{grid-column:2/-1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden;text-decoration:none;margin-top:4px}
+.lg2 em{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--c),var(--h))}
+
 </style></head>
 <body>
 <div id="auth" class="card" style="max-width:400px;margin:40px auto" hidden>
@@ -611,7 +623,9 @@ document.addEventListener('mousemove',showTip);document.addEventListener('click'
 
 /* ---------- dashboard (charts) ---------- */
 const SEC_PAL=['#00b894','#6a4ce2','#ee7fac','#f2a600','#008a17','#ec4647','#257de0','#f47230'],OTHER='#9aa7ad',C_REJ='#257de0',C_HOLD='#f47230';
-const ecol=(list,n)=>{const i=list.indexOf(n);return i>=0&&i<8?SEC_PAL[i]:OTHER};
+const PAL=[...SEC_PAL,'#00a8e8','#c2185b','#7cb518','#b5651d'],LITE=['#5ef2cf','#a996ff','#ffb7d5','#ffd45c','#4ed463','#ff8a8b','#6fb6ff','#ffa876','#6fdcff','#ff5c93','#c6ef63','#e39a5c'];
+const eidx=(list,n)=>{const i=list.indexOf(n);return (i>=0?i:[...String(n)].reduce((h,c)=>h*31+c.charCodeAt(0)>>>0,0))%PAL.length};
+const ecol=(list,n)=>PAL[eidx(list,n)];
 const num=n=>(+n||0).toLocaleString('en-IN');
 const dlab=k=>new Date(k+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const dlabL=k=>new Date(k+'T00:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
@@ -634,13 +648,14 @@ function ring(items,list,pie){
   items=items.filter(x=>x[1]>0);const tot=items.reduce((a,x)=>a+x[1],0);
   if(!tot)return '<p class="mu">No data in this period</p>';
   let sh=items.slice(0,8);if(items.length>8){sh=items.slice(0,7);sh.push(['Other',items.slice(7).reduce((a,x)=>a+x[1],0)])}
-  const S=180,c=S/2,w=pie?S/2:30,r=pie?S/4:(S-30)/2-4,C=2*Math.PI*r;let acc=0,lg='';
-  const segs=sh.map(([k,v])=>{
-    const L=v/tot*C,len=Math.max(L-(sh.length>1?2.5:0),.5),col=k==='Other'?OTHER:ecol(list,k),pc=Math.round(v/tot*100);
-    const el=`<circle class="seg" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 ${c} ${c})" data-tip="${esc(k)}&#10;${num(v)} pcs · ${pc}%"/>`;
-    acc+=L;lg+=`<li><i style="background:${col}"></i><span>${esc(k)}</span><b>${num(v)}</b><small>${pc}%</small></li>`;return el}).join('');
-  const mid=pie?'':`<text x="${c}" y="${c+2}" text-anchor="middle" class="c1">${num(tot)}</text><text x="${c}" y="${c+19}" text-anchor="middle" class="c2">pieces</text>`;
-  return `<div class="rg"><svg viewBox="0 0 ${S} ${S}" class="rs" role="img" aria-label="Share chart, total ${tot} pieces">${segs}${mid}</svg><ul class="lg">${lg}</ul></div>`;
+  const S=200,c=S/2,w=34,r=74,C=2*Math.PI*r,id=pie?'gi':'gs',used=new Set();let acc=0,lg='',defs='';
+  const segs=sh.map(([k,v],n)=>{
+    let j=k==='Other'?-1:eidx(list,k);while(used.has(j)&&used.size<PAL.length)j=(j+1)%PAL.length;used.add(j);
+    const col=j<0?OTHER:PAL[j],hi=j<0?'#cfd8dc':LITE[j],L=v/tot*C,len=Math.max(L-(sh.length>1?3:0),.8),pc=Math.round(v/tot*100);
+    defs+=`<linearGradient id="${id}${n}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${S}" y2="${S}"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${col}"/></linearGradient>`;
+    const el=`<circle class="seg" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="url(#${id}${n})" stroke-width="${w}" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 ${c} ${c})" style="--g:${col}" data-tip="${esc(k)}&#10;${num(v)} pcs · ${pc}%"/>`;
+    acc+=L;lg+=`<li style="--c:${col};--h:${hi}"><i>${esc(String(k).charAt(0).toUpperCase())}</i><span>${esc(k)}</span><b>${num(v)}</b><small>${pc}%</small><u><em style="width:${Math.max(v/tot*100,2)}%"></em></u></li>`;return el}).join('');
+  return `<div class="rg2"><svg viewBox="0 0 ${S} ${S}" class="rs2" role="img" aria-label="Share chart, total ${tot} pieces"><defs>${defs}</defs>${segs}<text x="${c}" y="${c+4}" text-anchor="middle" class="c1">${num(tot)}</text><text x="${c}" y="${c+22}" text-anchor="middle" class="c2">pieces</text></svg><ul class="lg2">${lg}</ul></div>`;
 }
 function colChart(days,map){
   const W=680,H=270,L=46,R=8,T=12,B=28,n=days.length,vals=days.map(k=>map[k]||{r:0,h:0,n:0}),mx=Math.max(1,...vals.map(x=>x.r+x.h)),step=nice(mx/4),top=step*Math.ceil(mx/step),bw=(W-L-R)/n,w=Math.max(3,Math.min(26,bw*.6)),y=v=>T+(H-T-B)*(1-v/top),ev=Math.ceil(n/8);
