@@ -624,16 +624,26 @@ function show(){
 const webIns=()=>me.name&&inspectors.includes(me.name.toUpperCase())?me.name.toUpperCase():inspectors.find(i=>i.toLowerCase()===(me.name||'').toLowerCase())||'';
 /* ---------- daily rejection (replaces the Google Form) ---------- */
 let dr=[],drId=null,DF={from:'',to:''};
-const DR_LINES=['LL','QQ','M','G','KZ','XX','L','OO'];
-const DR_PICK=[['case_dmg','CASE',['DAMAGE','TPD']],['cover_dmg','COVER',['DAMAGE','TPD']],
- ['thermal','Thermal S/A',['1. SHUNT BEND','2. SUPPORT BEND','3. SHUNT MISS','4. SUPPORT MISS','5. TRIPPLE WELD','6. MOVING CONDUCT SUPPORT MISS','7. MOVING CONTACT BEND','9. BIMETAL BEND','12. MOVING SUPPORT DAMAGE']],
- ['magnetic','MAGNETIC S/A',['2. LUG MISS','3. PRAME WELD','4. CONNECTOR BEND','5. CONNECTOR WELD','6. VARIENT','7. CORE ASSEMBLY MISS']],
- ['mechanism','MECHANISM S/A',['1. TRIPPING BAR MISS','2. SPRING POSITION WRONG','5. HAIR NOTICED']],
- ['toggle','TOGGLE',[]],['archute','ARCHUTE',[]]];
+const DR_PICK=[["case_dmg","CASE",["1. DIRTY","2. DAMAGE","3. VARIENT","4. UNSHAPE","5. TPD"]],["cover_dmg","COVER",["1. DIRTY","2. DAMAGE","3. VARIENT","4. UNSHAPE"]],["thermal","Thermal S/A",["1. SHUNT BEND","2. SUPPORT BEND","3. SHUNT MISS","4. SUPPORT MISS","5. TRIPPLE WELD","6. MOVING CONDUCT SUPPORT MISS","7. MOVING CONTACT BEND","8. BRAID PEEL OFF","9. BIMETAL BEND","10. VARIENT","11. BRAID MISS","12. MOVING SUPPORT DAMAGE","13. MOVING CONTACT GAP","14. MOVING CONTACT WELD","15. BIMETAL BRAID WELD"]],["magnetic","MAGNETIC S/A",["1. CONNECTOR MISS","2. LUG MISS","3. PRAME WELD","4. CONNECTOR BEND","5. CONNECTOR WELD","6. VARIENT","7. CORE ASSEMBLY MISS","8. NO CORE MOVEMENT","9. SLEEVE DAMAGE","10. FRAME BEND","11. FRAME MISS"]],["mechanism","MECHANISM S/A",["1. TRIPPING BAR MISS","2. SPRING POSITION WRONG","3. SPRING MISS","4. BALL CUT","5. HAIR NOTICED","6. DAMAGE"]],["toggle","TOGGLE",["1. PAINT MARK","2. PRINT MISS","3. HOLE MISSING","4. DIRTY","5. DAMAGE"]],["archute","ARCHUTE",["1. HAIR NOTICED","2. DISMANDLE","3. RUST"]]];
+const DR_BASE={lines:['LL','QQ','M','G','KZ','XX','L','OO'],shifts:['1st Shift','2nd Shift','3rd Shift']};DR_PICK.forEach(p=>DR_BASE[p[0]]=p[2]);
+// admin's edits (Settings) override the lists from the rejection statement
+const drList=k=>{try{const v=JSON.parse(cfg.dr_cfg||'{}')[k];if(v&&v.length)return v}catch{}return DR_BASE[k]};
+function drSettings(){
+  const box=(k,l)=>`<div><label>${l}</label><textarea name="${k}" rows="8">${esc(drList(k).join('\n'))}</textarea></div>`;
+  return `<div class="card"><h3>Daily rejection lists</h3><p class="mu sm">One item per line. Add, change or delete lines, then save.</p><form id="drs">
+  <div class="row">${box('lines','Lines')}${box('shifts','Shifts')}</div>
+  <div class="row">${DR_PICK.map(p=>box(p[0],p[1])).join('')}</div><div class="bar"><button class="p">Save lists</button></div></form></div>`;
+}
+async function drSaveLists(f){
+  const o={};Object.keys(DR_BASE).forEach(k=>o[k]=[...new Set(f[k].value.split('\n').map(x=>x.replace(/,/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean))]);
+  const x=await setKV('dr_cfg',JSON.stringify(o));if(x.error)return toast(x.error.message,5000);
+  cfg.dr_cfg=JSON.stringify(o);toast('Lists saved');
+}
 const drOpts=(a,v)=>[...new Set([...a,...(v?[v]:[])])].map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
-function drPick([k,label,opts],val){
+function drPick([k,label],val){
+  const opts=drList(k);
   const have=(val||'').split(',').map(x=>x.trim()).filter(Boolean),other=have.filter(x=>!opts.includes(x)).join(', ');
-  return `<details class="drg" ${have.length?'open':''}><summary>${label}</summary>${opts.map(o=>`<label class="drc"><input type="checkbox" name="${k}" value="${esc(o)}" ${have.includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}
+  return `<details class="drg" ${have.length?'open':''}><summary>${label}<small>${have.length?' · '+have.length+' selected':''}</small></summary>${opts.map(o=>`<label class="drc"><input type="checkbox" name="${k}" value="${esc(o)}" ${have.includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}
   <input name="${k}_o" placeholder="Other ${label}" aria-label="Other ${label}" value="${esc(other)}"></details>`;
 }
 function drForm(r){
@@ -643,8 +653,8 @@ function drForm(r){
   $('#drform').innerHTML=`<form id="drf" class="card"><h3>${r?'Edit daily rejection':'New daily rejection'}</h3>
   <div class="row"><div><label>Date</label><input type="date" name="date" required value="${v.date}"></div>
   <div><label>Sector</label><select name="sector" required><option value="">Select…</option>${drOpts(sectors,v.sector)}</select></div></div>
-  <div class="row"><div><label>Shift</label><select name="shift" required><option value="">Select…</option>${drOpts(['1st Shift','2nd Shift','3rd Shift'],v.shift)}</select></div>
-  <div><label>Line</label><select name="line" required><option value="">Select…</option>${drOpts(DR_LINES,v.line)}</select></div></div>
+  <div class="row"><div><label>Shift</label><select name="shift" required><option value="">Select…</option>${drOpts(drList('shifts'),v.shift)}</select></div>
+  <div><label>Line</label><select name="line" required><option value="">Select…</option>${drOpts(drList('lines'),v.line)}</select></div></div>
   <label>Rating</label><input name="rating" required list="drr" value="${esc(v.rating)}"><datalist id="drr">${[...new Set(dr.map(x=>x.rating))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   ${DR_PICK.map(p=>drPick(p,v[p[0]])).join('')}
   <label>Rejection analysed by</label><select name="analysed_by" required><option value="">Select…</option>${drOpts(inspectors,who)}</select>
@@ -667,15 +677,41 @@ function drRep(){
   <div class="card"><h3>Entries (${d.length})</h3>${d.slice(0,100).map(r=>`<div class="le" style="display:block"><b>${esc(r.line)}</b> · ${esc(r.rating)} · produced ${r.prod_qty==null?'<span style="color:var(--rd)">missing</span>':num(r.prod_qty)} · rejected ${num(r.rej_qty)}<br><span class="mu sm">${esc(r.date)} · ${esc(r.sector)} · ${esc(r.shift)} · ${esc(r.analysed_by)}<br>${esc(drDefects(r))}</span>
   ${mine(r)?`<div class="bar"><button class="s" data-dr="edit" data-id="${r.id}">Edit</button>${K?'':`<button class="x" data-dr="del" data-id="${r.id}">Delete</button>`}</div>`:''}</div>`).join('')}${d.length>100?'<p class="mu sm">Showing the latest 100. Excel has all of them.</p>':''}</div>`;
 }
+let drView='e',DD={from:'',to:'',sector:'',shift:'',line:''};
 async function drOpen(){
-  $('#drbox').innerHTML='<div id="drform"></div><div id="drrep"><div class="card"><p class="mu">Loading…</p></div></div>';
+  const tabs=`<div class="bar" style="margin:0 0 12px"><button class="${drView==='e'?'p':'s'}" data-dr="ve">Entry</button><button class="${drView==='d'?'p':'s'}" data-dr="vd">Dashboard</button></div>`;
+  const wait='<div class="card"><p class="mu">Loading…</p></div>';
+  $('#drbox').innerHTML=tabs+(drView==='d'?`<div id="drdash">${wait}</div>`:`<div id="drform"></div><div id="drrep">${wait}</div>`);
   await drLoad();if($('#drform'))drForm();
 }
 async function drLoad(){
   const a=await sb.from('daily_rejections').select('*').order('date',{ascending:false}).order('created_at',{ascending:false}).limit(5000);
-  if(!$('#drrep'))return;
-  if(a.error){$('#drrep').innerHTML=`<div class="card"><p class="mu">${esc(a.error.message)}</p></div>`;return}
-  dr=a.data;drRep();
+  const el=$('#drdash')||$('#drrep');if(!el)return;
+  if(a.error){el.innerHTML=`<div class="card"><p class="mu">${esc(a.error.message)}</p></div>`;return}
+  dr=a.data;if($('#drdash'))drDash();else drRep();
+}
+function drDash(){
+  const pick=(k,l,col)=>`<div><label>${l}</label><select data-dd="${k}"><option value="">All</option>${drOpts([...new Set(dr.map(r=>r[col]))].sort(),DD[k])}</select></div>`;
+  const filters=`<div class="card"><div class="row"><div><label>From</label><input type="date" data-dd="from" value="${DD.from}"></div><div><label>To</label><input type="date" data-dd="to" value="${DD.to}"></div></div>
+  <div class="row">${pick('sector','Sector','sector')}${pick('shift','Shift','shift')}${pick('line','Line','line')}</div></div>`;
+  const d=dr.filter(r=>(!DD.from||r.date>=DD.from)&&(!DD.to||r.date<=DD.to)&&['sector','shift','line'].every(k=>!DD[k]||r[k]===DD[k]));
+  if(!d.length){$('#drdash').innerHTML=filters+'<div class="card"><p class="mu">No entries for these filters.</p></div>';return}
+  const by=k=>{const m={};d.forEach(r=>m[r[k]]=(m[r[k]]||0)+r.rej_qty);return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+  const def={};d.forEach(r=>DR_PICK.forEach(([k,l])=>(r[k]||'').split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>{const n=l+' · '+x.replace(/^\d+\.\s*/,'');def[n]=(def[n]||0)+1})));
+  const top=Object.entries(def).sort((a,b)=>b[1]-a[1]).slice(0,8),lines=by('line'),secs=by('sector'),shifts=by('shift');
+  const bar=(label,sub,v,max,text,col)=>`<div class="hb"><div class="hl"><b>${esc(label)}</b><span>${esc(sub)}</span></div><div class="tr2"><div class="ht" style="width:${max?v/max*100:0}%"><i style="flex:1;background:${col}"></i></div></div><div class="hv">${text}</div></div>`;
+  const mx=lines[0]?lines[0][1]:0,dm=top[0]?top[0][1]:0;
+  const map={};d.forEach(r=>{const e=map[r.date]||(map[r.date]={r:0,h:0,n:0});e.r+=r.rej_qty;e.n++});
+  const end=d.reduce((m,r)=>r.date>m?r.date:m,d[0].date),first=d.reduce((m,r)=>r.date<m?r.date:m,d[0].date);
+  const span=Math.max(7,Math.min(30,Math.round((new Date(end)-new Date(first))/864e5)+1));
+  const miss=d.filter(r=>r.prod_qty==null).length;
+  $('#drdash').innerHTML=filters+`<div class="kp">${tile('t3','Produced',num(drSum(d,'prod_qty')),d.length+' entries')}${tile('t1','Rejected',num(drSum(d,'rej_qty')),'pieces')}${tile('t2','Rejection rate',drRate(d),miss?miss+' without production qty':'rejected ÷ produced')}${tile('t4','Top line',lines[0][0],num(lines[0][1])+' rejected')}${tile('t5','Top defect',top[0]?top[0][0].split(' · ')[1]:'–',top[0]?top[0][1]+' entries':'')}</div>
+  <div class="dg">
+  <div class="card s8"><h3>Rejected per day</h3>${colChart(dayList(end,span),map,true)}<p class="mu sm">Last ${span} days, ending ${esc(dlab(end))}</p></div>
+  <div class="card s4"><h3>By sector</h3><p class="mu sm">Rejected pieces</p>${ring(secs,sectors,false)}</div>
+  <div class="card s7"><h3>Rejected by line</h3>${lines.map(([l,v])=>bar(l,drRate(d.filter(r=>r.line===l)),v,mx,num(v),C_REJ)).join('')}</div>
+  <div class="card s5"><h3>By shift</h3><p class="mu sm">Rejected pieces</p>${ring(shifts,drList('shifts'),true)}</div>
+  <div class="card s12"><h3>Top defects</h3><p class="mu sm">Number of entries that noted each defect</p>${top.map(([k,v])=>bar(k.split(' · ')[1],k.split(' · ')[0],v,dm,v,C_HOLD)).join('')||'<p class="mu">No defects recorded.</p>'}</div></div>`;
 }
 async function drSave(f){
   const btn=f.querySelector('[type=submit]');btn.disabled=true;
@@ -694,11 +730,14 @@ function drExcel(){
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-dr]');if(!t)return;const a=t.dataset.dr;
+  if(a==='ve'||a==='vd'){drView=a[1];return drOpen()}
   if(a==='cancel')return drForm();
   if(a==='xl')return drExcel();
   if(a==='edit'){drForm(dr.find(r=>r.id===t.dataset.id));return $('#drform').scrollIntoView()}
   if(a==='del'&&confirm('Delete this daily rejection entry?')){const x=await sb.from('daily_rejections').delete().eq('id',t.dataset.id).select('id');if(x.error||!x.data.length)return toast('Could not delete',4000);await drLoad()}
 });
+document.addEventListener('change',e=>{const g=e.target.closest('.drg');if(g){const n=g.querySelectorAll('input:checked').length;g.querySelector('small').textContent=n?' · '+n+' selected':''}});
+document.addEventListener('change',e=>{const k=e.target.dataset.dd;if(k){DD[k]=e.target.value;drDash()}});
 document.addEventListener('change',e=>{if(e.target.id==='drfrom'){DF.from=e.target.value;drRep()}else if(e.target.id==='drto'){DF.to=e.target.value;drRep()}});
 function phoneDaily(){$('#pb').innerHTML=phoneTabs('d')+'<div id="drbox"></div>';drOpen()}
 
@@ -743,7 +782,7 @@ function ring(items,list,pie){
     acc+=L;lg+=`<li style="--c:${col};--h:${hi}"><i>${esc(String(k).charAt(0).toUpperCase())}</i><span>${esc(k)}</span><b>${num(v)}</b><small>${pc}%</small><u><em style="width:${Math.max(v/tot*100,2)}%"></em></u></li>`;return el}).join('');
   return `<div class="rg2"><svg viewBox="0 0 ${S} ${S}" class="rs2" role="img" aria-label="Share chart, total ${tot} pieces"><defs>${defs}</defs>${segs}<text x="${c}" y="${c+4}" text-anchor="middle" class="c1">${num(tot)}</text><text x="${c}" y="${c+22}" text-anchor="middle" class="c2">pieces</text></svg><ul class="lg2">${lg}</ul></div>`;
 }
-function colChart(days,map){
+function colChart(days,map,single){
   const W=680,H=270,L=46,R=8,T=12,B=28,n=days.length,vals=days.map(k=>map[k]||{r:0,h:0,n:0}),mx=Math.max(1,...vals.map(x=>x.r+x.h)),step=nice(mx/4),top=step*Math.ceil(mx/step),bw=(W-L-R)/n,w=Math.max(3,Math.min(26,bw*.6)),y=v=>T+(H-T-B)*(1-v/top),ev=Math.ceil(n/8);
   let g='',b='';
   for(let v=0;v<=top+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L-6}" y="${y(v)+3}" text-anchor="end" class="ax">${num(v)}</text>`;
@@ -751,7 +790,7 @@ function colChart(days,map){
     const x0=L+bw*i+bw/2-w/2,yb=y(0),yr=y(x.r);
     if(x.r>0)b+=`<path d="${topRound(x0,yr,w,yb-yr,x.h>0?0:4)}" fill="${C_REJ}"/>`;
     if(x.h>0){const yh=y(x.r+x.h),ye=yr-(x.r>0?2:0);b+=`<path d="${topRound(x0,yh,w,Math.max(ye-yh,1),4)}" fill="${C_HOLD}"/>`}
-    b+=`<rect class="hit" x="${L+bw*i}" y="${T}" width="${bw}" height="${H-T-B}" data-tip="${esc(dlabL(days[i]))}&#10;Rejected ${num(x.r)}&#10;Hold ${num(x.h)}&#10;Entries ${x.n}"/>`;
+    b+=`<rect class="hit" x="${L+bw*i}" y="${T}" width="${bw}" height="${H-T-B}" data-tip="${esc(dlabL(days[i]))}&#10;Rejected ${num(x.r)}${single?'':'&#10;Hold '+num(x.h)}&#10;Entries ${x.n}"/>`;
     if(i%ev===0)g+=`<text x="${L+bw*i+bw/2}" y="${H-8}" text-anchor="middle" class="ax">${dlab(days[i])}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" class="cs" role="img" aria-label="Daily rejected and hold quantity, last ${n} days">${g}${b}</svg>`;
@@ -810,7 +849,8 @@ function team(){
   <p class="mu sm">You choose each member's password and tell it to them. They can change it with "My password"; you can reset it here any time. No email is used. Members sign in on the web app only; phones use the phone link in Settings. Maximum 10 members.</p></div>`;
 }
 const chips=(a,k)=>a.map(x=>`<span class="chip">${esc(x)}<button class="x" data-act="${k}d" data-n="${esc(x)}" title="Remove">✕</button></span>`).join('')||'<span class="mu">None yet</span>';
-function settings(){
+function settings(){return drSettings()+setMain()}
+function setMain(){
   const link=cfg.phone_key?`${location.origin}${location.pathname}?k=${cfg.phone_key}`:'';
   return `<div class="card"><h3>Company &amp; look</h3><form id="bf"><div class="row"><div><label>Company name (shown in app and reports)</label><input name="company" value="${esc(cfg.company)}" required></div>
   <div><label>Theme colour</label><input name="color" type="color" value="${esc(cfg.color||'#0E6B6E')}"></div>
@@ -1070,6 +1110,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='drf'){await drSave(f);return}
+  if(f.id==='drs'){await drSaveLists(f);return}
   if(f.id==='mef'){await saveMulti(f);return}
   if(f.id==='edf'){await saveEdit(f);return}
   if(f.id==='ef'){
